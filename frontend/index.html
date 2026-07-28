@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Shmuel — Bye Bye Auto Inventory</title>
+<link rel="manifest" href="manifest.json">
+<style>
+/* ── Design tokens ─────────────────────────────────────────────────────────── */
+:root{
+  --accent:#d9631e;            /* burnt-orange, showroom "for sale" energy */
+  --accent-ink:#ffffff;
+  --asphalt:#1c1f22;
+  --bg:#f5f4f2; --surface:#fff; --line:#e4e1db;
+  --ink:#20221f; --ink-2:#5c5e58; --ink-3:#84867e; --ink-4:#a9aba2;
+  --good:#0ca30c; --good-bg:#e9f7e9;
+  --radius:14px; --radius-sm:9px;
+  --shadow:0 2px 8px rgba(0,0,0,.07),0 1px 2px rgba(0,0,0,.05);
+  --series-1:#2a78d6; --series-2:#eb6834; --series-3:#1baf7a; /* dataviz categorical slots 1-3 */
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
+  background:var(--bg);color:var(--ink);font-size:14px;-webkit-font-smoothing:antialiased;
+  padding-bottom:calc(64px + env(safe-area-inset-bottom));}
+
+/* header */
+.app-header{background:var(--asphalt);border-bottom:3px solid var(--accent);height:56px;
+  display:flex;align-items:center;justify-content:space-between;padding:0 16px;
+  position:sticky;top:0;z-index:100;box-shadow:var(--shadow)}
+.logo{display:flex;align-items:center;gap:9px;color:#fff}
+.logo svg{flex:none}
+.logo-name{font-size:17px;font-weight:800;letter-spacing:-.3px}
+.logo-sub{font-size:10px;color:#c7c9c5;font-weight:600;letter-spacing:.4px;text-transform:uppercase}
+.header-actions{display:flex;gap:8px}
+.icon-btn{width:34px;height:34px;border-radius:9px;background:rgba(255,255,255,.08);border:none;
+  color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background .18s}
+.icon-btn:hover{background:rgba(255,255,255,.16)}
+.icon-btn.active{background:var(--accent)}
+
+.main{padding:16px;max-width:1100px;margin:0 auto}
+
+/* cards & primitives */
+.card{background:var(--surface);border-radius:var(--radius);border:1px solid var(--line);
+  padding:18px 20px;margin-bottom:14px;box-shadow:var(--shadow)}
+.stat-label{font-size:10px;font-weight:700;color:var(--ink-3);text-transform:uppercase;letter-spacing:.6px}
+.section-title{font-size:10px;font-weight:700;color:var(--ink-3);text-transform:uppercase;
+  letter-spacing:.6px;margin:18px 0 8px 2px}
+.section-title:first-child{margin-top:0}
+h1{font-size:22px;font-weight:800;letter-spacing:-.4px}
+h2{font-size:17px;font-weight:800;letter-spacing:-.3px}
+.muted{color:var(--ink-2)}
+
+.btn{padding:9px 16px;border-radius:var(--radius-sm);font-size:13px;font-weight:600;cursor:pointer;
+  border:1px solid transparent;display:inline-flex;align-items:center;gap:6px;transition:all .18s;
+  background:var(--surface);color:var(--ink)}
+.btn-primary{background:var(--accent);color:#fff}
+.btn-primary:hover{transform:translateY(-1px);filter:brightness(.96)}
+.btn-outline{border-color:var(--line);background:#fff}
+.btn-outline:hover{border-color:var(--accent);color:var(--accent)}
+.btn-ghost{background:transparent;color:var(--ink-2)}
+.btn-ghost:hover{background:var(--bg)}
+.btn-sm{padding:6px 11px;font-size:12px}
+.btn-danger{color:#b23a2f}
+.btn-block{width:100%;justify-content:center}
+
+.inp,select.inp{background:#fff;border:1.5px solid var(--line);border-radius:8px;padding:9px 12px;
+  width:100%;font-size:14px;font-family:inherit;color:var(--ink)}
+.inp:focus{outline:none;border-color:var(--accent)}
+label.f-label{font-size:11px;font-weight:700;color:var(--ink-3);text-transform:uppercase;
+  letter-spacing:.4px;display:block;margin-bottom:5px}
+.field{margin-bottom:13px}
+.field-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+
+/* stat grid */
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:16px}
+.stat-tile{background:var(--surface);border-radius:var(--radius);border:1px solid var(--line);
+  padding:16px 18px;box-shadow:var(--shadow)}
+.stat-value{font-size:26px;font-weight:800;letter-spacing:-.6px;margin-top:4px;font-variant-numeric:tabular-nums}
+.stat-value.accent{color:var(--accent)}
+.stat-value.good{color:var(--good)}
+
+/* nav cards on dashboard */
+.nav-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.nav-card{background:var(--surface);border-radius:var(--radius);border:1px solid var(--line);
+  padding:18px;box-shadow:var(--shadow);cursor:pointer;transition:transform .18s,border-color .18s;
+  display:flex;flex-direction:column;gap:6px}
+.nav-card:hover{transform:translateY(-2px);border-color:var(--accent)}
+.nav-card svg{color:var(--accent)}
+.nav-card .nc-title{font-weight:800;font-size:15px}
+.nav-card .nc-sub{font-size:12px;color:var(--ink-3)}
+
+/* car list */
+.car-row{display:flex;align-items:center;gap:12px;padding:13px 14px;border:1px solid var(--line);
+  border-radius:var(--radius-sm);margin-bottom:8px;background:#fff;cursor:pointer;transition:border-color .18s}
+.car-row:hover{border-color:var(--accent)}
+.car-main{flex:1;min-width:0}
+.car-title{font-weight:700;font-size:14.5px}
+.car-sub{font-size:12px;color:var(--ink-3);margin-top:2px}
+.car-meta{display:flex;gap:14px;align-items:center}
+.car-meta-item{text-align:right}
+.car-meta-label{font-size:9px;font-weight:700;color:var(--ink-4);text-transform:uppercase;letter-spacing:.4px}
+.car-meta-value{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+.star-btn{background:none;border:none;cursor:pointer;color:var(--ink-4);padding:4px;flex:none}
+.star-btn.on{color:var(--accent)}
+.badge{font-size:10px;font-weight:700;padding:3px 8px;border-radius:20px;text-transform:uppercase;
+  letter-spacing:.3px;white-space:nowrap}
+.badge-stock{background:#e7edf8;color:var(--series-1)}
+.badge-sold{background:var(--good-bg);color:var(--good)}
+.badge-days-hot{background:#fdeee7;color:var(--series-2)}
+
+.empty{padding:36px 20px;text-align:center;color:var(--ink-3)}
+.empty svg{margin-bottom:10px;opacity:.5}
+
+/* search */
+.search-bar{display:flex;gap:8px;margin-bottom:14px}
+.search-bar .inp{flex:1}
+
+/* modal */
+.modal-backdrop{position:fixed;inset:0;background:rgba(20,20,18,.5);z-index:200;
+  display:flex;align-items:flex-end;justify-content:center}
+@media(min-width:600px){.modal-backdrop{align-items:center}}
+.modal{background:#fff;border-radius:16px 16px 0 0;width:100%;max-width:560px;max-height:92vh;
+  overflow-y:auto;padding:20px 20px calc(20px + env(safe-area-inset-bottom))}
+@media(min-width:600px){.modal{border-radius:16px}}
+.modal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+.modal-close{background:var(--bg);border:none;width:30px;height:30px;border-radius:8px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;color:var(--ink-2)}
+
+/* financials chart */
+.bar-chart{display:flex;flex-direction:column;gap:14px}
+.bar-row{display:grid;grid-template-columns:90px 1fr 90px;align-items:center;gap:10px}
+.bar-cat{font-size:12px;font-weight:700;color:var(--ink-2)}
+.bar-track{background:var(--bg);border-radius:6px;height:22px;position:relative;overflow:hidden}
+.bar-fill{height:100%;border-radius:6px;transition:width .3s;position:relative}
+.bar-val{font-size:13px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+.chart-legend{display:flex;gap:16px;margin-top:14px;flex-wrap:wrap}
+.legend-item{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--ink-2);font-weight:600}
+.legend-dot{width:9px;height:9px;border-radius:3px}
+
+/* bottom nav */
+.bottom-nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);
+  display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:100;box-shadow:0 -2px 8px rgba(0,0,0,.05)}
+.nav-item{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 4px 8px;
+  background:none;border:none;cursor:pointer;color:var(--ink-4);font-size:10px;font-weight:700;
+  text-transform:uppercase;letter-spacing:.3px;transition:color .18s}
+.nav-item.on{color:var(--accent)}
+.nav-item svg{width:20px;height:20px}
+
+.warn-banner{background:#fdeee7;border:1px solid #f4c6ab;color:#9a4a1f;border-radius:var(--radius-sm);
+  padding:10px 14px;font-size:12px;margin-bottom:14px;display:flex;gap:8px;align-items:flex-start}
+</style>
+</head>
+<body>
+<header class="app-header">
+  <div class="logo">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 17h-2v-6l2-5h9l4 5h1a2 2 0 0 1 2 2v4h-2"></path>
+      <circle cx="7" cy="17" r="2"></circle>
+      <circle cx="17" cy="17" r="2"></circle>
+      <path d="M9 17h6"></path>
+    </svg>
+    <div><div class="logo-name">Shmuel</div><div class="logo-sub">Bye Bye Auto</div></div>
+  </div>
+  <div class="header-actions">
+    <button class="icon-btn" data-action="go-search" title="Search">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4.3-4.3"></path></svg>
+    </button>
+    <button class="icon-btn btn-primary" style="background:var(--accent)" data-action="add-car" title="Add car">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+    </button>
+  </div>
+</header>
+
+<main class="main" id="view"></main>
+<div id="modal-root"></div>
+
+<nav class="bottom-nav">
+  <button class="nav-item" data-action="nav" data-view="dashboard">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><path d="M9 22V12h6v10"></path></svg>
+    <span>Home</span>
+  </button>
+  <button class="nav-item" data-action="nav" data-view="inventory">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"></rect><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+    <span>Inventory</span>
+  </button>
+  <button class="nav-item" data-action="nav" data-view="financials">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"></path><path d="M18 17V9M13 17V5M8 17v-4"></path></svg>
+    <span>Financials</span>
+  </button>
+  <button class="nav-item" data-action="nav" data-view="shortlist">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17.3l-6.16 3.6 1.64-7.03L2 9.24l7.19-.62L12 2l2.81 6.62 7.19.62-5.48 4.63 1.64 7.03z"></path></svg>
+    <span>Shortlist</span>
+  </button>
+</nav>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
+import {
+  getFirestore, collection, doc, addDoc, updateDoc, deleteDoc,
+  onSnapshot, query, orderBy, serverTimestamp
+} from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+
+// ── Firebase config (PUBLIC values — not secrets; security lives in Firestore rules) ──
+// Create a free project at console.firebase.google.com → Build → Firestore →
+// Create database → copy the web config from Project Settings into here.
+const firebaseConfig = {
+  apiKey: "<FIREBASE_API_KEY>",
+  authDomain: "<FIREBASE_PROJECT_ID>.firebaseapp.com",
+  projectId: "<FIREBASE_PROJECT_ID>",
+  storageBucket: "<FIREBASE_PROJECT_ID>.appspot.com",
+  appId: "<FIREBASE_APP_ID>"
+};
+const fbApp = initializeApp(firebaseConfig);
+const db = getFirestore(fbApp);
+const carsCol = collection(db, "cars");
+
+// ── State: one global object is the single source of truth ──────────────────
+const S = { view:'dashboard', cars:[], loaded:false, search:'', modal:null };
+
+// ── Helpers ───────────────────────────────────────────────────────────────
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>(
+  {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function fmtMoney(n){ n = Number(n)||0; return '$'+n.toLocaleString('en-US',{maximumFractionDigits:0}); }
+function fmtNum(n){ return Number(n||0).toLocaleString('en-US'); }
+function todayStr(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function daysBetween(a,b){ if(!a) return 0; const d = (new Date(b||todayStr()) - new Date(a))/86400000; return Math.max(0, Math.round(d)); }
+function daysOnLot(car){ return daysBetween(car.purchaseDate, car.status==='sold' ? car.saleDate : todayStr()); }
+
+// ── Make/model reference data (searchable dropdowns via <datalist>) ─────────
+const MAKES = {
+  Acura:["ILX","MDX","RDX","TLX","Integra","NSX"],
+  "Alfa Romeo":["Giulia","Stelvio","4C"],
+  "Aston Martin":["DB11","Vantage","DBX"],
+  Audi:["A3","A4","A5","A6","A8","Q3","Q5","Q7","Q8","e-tron","TT","R8"],
+  Bentley:["Continental","Bentayga","Flying Spur"],
+  BMW:["2 Series","3 Series","4 Series","5 Series","7 Series","X1","X3","X5","X7","Z4","i4"],
+  Buick:["Encore","Enclave","Envision","LaCrosse","Regal"],
+  Cadillac:["CT4","CT5","Escalade","XT4","XT5","XT6"],
+  Chevrolet:["Silverado","Equinox","Malibu","Tahoe","Suburban","Traverse","Camaro","Corvette","Colorado","Trax","Blazer","Impala"],
+  Chrysler:["300","Pacifica","Voyager"],
+  Dodge:["Charger","Challenger","Durango","Journey","Grand Caravan"],
+  Ferrari:["488","Portofino","Roma","F8"],
+  Fiat:["500","500X"],
+  Ford:["F-150","F-250","Escape","Explorer","Edge","Expedition","Focus","Fusion","Mustang","Ranger","Bronco","Transit"],
+  GMC:["Sierra","Terrain","Acadia","Yukon","Canyon"],
+  Genesis:["G70","G80","G90","GV70","GV80"],
+  Honda:["Accord","Civic","CR-V","Pilot","Odyssey","HR-V","Ridgeline","Fit","Passport"],
+  Hyundai:["Elantra","Sonata","Tucson","Santa Fe","Kona","Palisade","Accent","Venue"],
+  Infiniti:["Q50","Q60","QX50","QX60","QX80"],
+  Jaguar:["XE","XF","F-Pace","E-Pace","I-Pace"],
+  Jeep:["Wrangler","Grand Cherokee","Cherokee","Compass","Renegade","Gladiator"],
+  Kia:["Optima","Forte","Sorento","Sportage","Telluride","Soul","Rio","Niro"],
+  "Land Rover":["Range Rover","Range Rover Sport","Discovery","Defender","Evoque"],
+  Lexus:["ES","IS","RX","NX","GX","LX","LS","UX"],
+  Lincoln:["Navigator","Aviator","Corsair","Nautilus"],
+  Maserati:["Ghibli","Levante","Quattroporte"],
+  Mazda:["Mazda3","Mazda6","CX-5","CX-9","CX-30","MX-5 Miata"],
+  "Mercedes-Benz":["C-Class","E-Class","S-Class","GLC","GLE","GLS","A-Class","CLA","G-Class"],
+  Mini:["Cooper","Countryman","Clubman"],
+  Mitsubishi:["Outlander","Eclipse Cross","Mirage"],
+  Nissan:["Altima","Sentra","Maxima","Rogue","Murano","Pathfinder","Frontier","Titan","Kicks","Versa"],
+  Porsche:["911","Cayenne","Macan","Panamera","Taycan","718"],
+  Ram:["1500","2500","3500","ProMaster"],
+  Subaru:["Outback","Forester","Crosstrek","Impreza","Legacy","Ascent","WRX"],
+  Tesla:["Model 3","Model S","Model X","Model Y"],
+  Toyota:["Camry","Corolla","RAV4","Highlander","Tacoma","Tundra","Sienna","4Runner","Prius","Avalon","Yaris","Sequoia","Venza","C-HR"],
+  Volkswagen:["Jetta","Passat","Tiguan","Atlas","Golf","ID.4"],
+  Volvo:["S60","S90","XC40","XC60","XC90"],
+  Other:[]
+};
+
+// ── Firestore live sync ──────────────────────────────────────────────────
+onSnapshot(query(carsCol, orderBy('createdAt','desc')), snap => {
+  S.cars = snap.docs.map(d => Object.assign({id:d.id}, d.data()));
+  S.loaded = true;
+  render();
+}, err => {
+  S.loadError = err.message;
+  S.loaded = true;
+  render();
+});
+
+async function saveCar(data, id){
+  const payload = Object.assign({}, data, { updatedAt: serverTimestamp() });
+  if(id){ await updateDoc(doc(db,'cars',id), payload); }
+  else { payload.createdAt = serverTimestamp(); await addDoc(carsCol, payload); }
+}
+async function markSold(id, saleData){ await updateDoc(doc(db,'cars',id), Object.assign({status:'sold'}, saleData, {updatedAt:serverTimestamp()})); }
+async function relist(id){ await updateDoc(doc(db,'cars',id), {status:'in_stock', saleType:null, salePrice:null, saleDate:null, buyerName:null, buyerContact:null, updatedAt:serverTimestamp()}); }
+async function toggleShortlist(id, cur){ await updateDoc(doc(db,'cars',id), {shortlisted: !cur, updatedAt:serverTimestamp()}); }
+async function removeCar(id){ await deleteDoc(doc(db,'cars',id)); }
+
+// ── Derived stats ─────────────────────────────────────────────────────────
+function stats(){
+  const inStock = S.cars.filter(c=>c.status!=='sold');
+  const sold = S.cars.filter(c=>c.status==='sold');
+  const totalInvested = inStock.reduce((s,c)=>s+(+c.purchasePrice||0),0);
+  const totalRevenue = sold.reduce((s,c)=>s+(+c.salePrice||0),0);
+  const totalCostSold = sold.reduce((s,c)=>s+(+c.purchasePrice||0),0);
+  const totalProfit = totalRevenue - totalCostSold;
+  const avgDaysOnLot = inStock.length ? Math.round(inStock.reduce((s,c)=>s+daysOnLot(c),0)/inStock.length) : 0;
+  const avgDaysToSell = sold.length ? Math.round(sold.reduce((s,c)=>s+daysOnLot(c),0)/sold.length) : 0;
+  const byType = {individual:{count:0,revenue:0,profit:0},auction:{count:0,revenue:0,profit:0},junk:{count:0,revenue:0,profit:0}};
+  sold.forEach(c=>{ const t = byType[c.saleType]||byType.individual; t.count++; t.revenue += (+c.salePrice||0); t.profit += (+c.salePrice||0)-(+c.purchasePrice||0); });
+  return {inStock, sold, totalInvested, totalRevenue, totalCostSold, totalProfit, avgDaysOnLot, avgDaysToSell, byType};
+}
+
+// ── Small components ─────────────────────────────────────────────────────
+function carRow(c){
+  const dol = daysOnLot(c);
+  const hot = c.status!=='sold' && dol > 60;
+  return `
+  <div class="car-row" data-action="open-car" data-id="${c.id}">
+    <button class="star-btn ${c.shortlisted?'on':''}" data-action="toggle-star" data-id="${c.id}" data-cur="${c.shortlisted?1:0}" title="Shortlist">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="${c.shortlisted?'currentColor':'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17.3l-6.16 3.6 1.64-7.03L2 9.24l7.19-.62L12 2l2.81 6.62 7.19.62-5.48 4.63 1.64 7.03z"></path></svg>
+    </button>
+    <div class="car-main">
+      <div class="car-title">${esc(c.year)} ${esc(c.make)} ${esc(c.model)}</div>
+      <div class="car-sub">${fmtNum(c.mileage)} mi &middot; ${esc(c.lotLocation||'—')}</div>
+    </div>
+    <div class="car-meta">
+      ${c.status==='sold'
+        ? `<span class="badge badge-sold">Sold</span>`
+        : `<span class="badge ${hot?'badge-days-hot':'badge-stock'}">${dol}d on lot</span>`}
+      <div class="car-meta-item">
+        <div class="car-meta-label">${c.status==='sold'?'Sale price':'Ask / cost'}</div>
+        <div class="car-meta-value">${fmtMoney(c.status==='sold'?c.salePrice:c.purchasePrice)}</div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function emptyState(msg){
+  return `<div class="empty">
+    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="7" width="18" height="13" rx="2"></rect><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+    <div>${esc(msg)}</div>
+  </div>`;
+}
+
+// ── Views ─────────────────────────────────────────────────────────────────
+const VIEWS = {
+  dashboard(){
+    const st = stats();
+    return `
+    ${!S.loaded ? '' : (S.loadError ? `<div class="warn-banner">Couldn't load data: ${esc(S.loadError)}. Check the Firebase config in index.html.</div>` : '')}
+    <h1>Dashboard</h1>
+    <p class="muted" style="margin:4px 0 16px">Bye Bye Auto — live lot overview</p>
+    <div class="stat-grid">
+      <div class="stat-tile"><div class="stat-label">In inventory</div><div class="stat-value accent">${st.inStock.length}</div></div>
+      <div class="stat-tile"><div class="stat-label">Invested (on lot)</div><div class="stat-value">${fmtMoney(st.totalInvested)}</div></div>
+      <div class="stat-tile"><div class="stat-label">Avg days on lot</div><div class="stat-value">${st.avgDaysOnLot}</div></div>
+      <div class="stat-tile"><div class="stat-label">Lifetime profit</div><div class="stat-value good">${fmtMoney(st.totalProfit)}</div></div>
+    </div>
+    <div class="section-title">Go to</div>
+    <div class="nav-grid">
+      <div class="nav-card" data-action="nav" data-view="inventory">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"></rect><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+        <div class="nc-title">Inventory</div><div class="nc-sub">${st.inStock.length} cars on the lot</div>
+      </div>
+      <div class="nav-card" data-action="nav" data-view="financials">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"></path><path d="M18 17V9M13 17V5M8 17v-4"></path></svg>
+        <div class="nc-title">Financials</div><div class="nc-sub">${st.sold.length} sold all-time</div>
+      </div>
+      <div class="nav-card" data-action="go-search">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4.3-4.3"></path></svg>
+        <div class="nc-title">Search</div><div class="nc-sub">Find any car</div>
+      </div>
+      <div class="nav-card" data-action="nav" data-view="shortlist">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17.3l-6.16 3.6 1.64-7.03L2 9.24l7.19-.62L12 2l2.81 6.62 7.19.62-5.48 4.63 1.64 7.03z"></path></svg>
+        <div class="nc-title">Shortlist</div><div class="nc-sub">Watching a few cars</div>
+      </div>
+    </div>`;
+  },
+
+  inventory(){
+    const st = stats();
+    const list = st.inStock.slice().sort((a,b)=>daysOnLot(b)-daysOnLot(a));
+    return `
+    <h1>Inventory</h1>
+    <p class="muted" style="margin:4px 0 16px">${list.length} car${list.length===1?'':'s'} currently on the lot</p>
+    ${list.length ? list.map(carRow).join('') : emptyState('No cars in inventory yet. Tap + to add one.')}`;
+  },
+
+  financials(){
+    const st = stats();
+    const types = [
+      {key:'individual', label:'Individual', color:'var(--series-1)'},
+      {key:'auction', label:'Auction', color:'var(--series-2)'},
+      {key:'junk', label:'Junk', color:'var(--series-3)'}
+    ];
+    const maxRev = Math.max(1, ...types.map(t=>st.byType[t.key].revenue));
+    const margin = st.totalRevenue ? Math.round(st.totalProfit/st.totalRevenue*100) : 0;
+    return `
+    <h1>Financials</h1>
+    <p class="muted" style="margin:4px 0 16px">All-time performance across ${st.sold.length} sold car${st.sold.length===1?'':'s'}</p>
+    <div class="stat-grid">
+      <div class="stat-tile"><div class="stat-label">Revenue</div><div class="stat-value">${fmtMoney(st.totalRevenue)}</div></div>
+      <div class="stat-tile"><div class="stat-label">Profit</div><div class="stat-value good">${fmtMoney(st.totalProfit)}</div></div>
+      <div class="stat-tile"><div class="stat-label">Margin</div><div class="stat-value">${margin}%</div></div>
+      <div class="stat-tile"><div class="stat-label">Avg days to sell</div><div class="stat-value">${st.avgDaysToSell}</div></div>
+    </div>
+    <div class="card">
+      <h2 style="margin-bottom:14px">Revenue by sale channel</h2>
+      ${st.sold.length ? `<div class="bar-chart">
+        ${types.map(t=>{ const v = st.byType[t.key]; const w = Math.round(v.revenue/maxRev*100); return `
+          <div class="bar-row">
+            <div class="bar-cat">${t.label}</div>
+            <div class="bar-track" title="${t.label}: ${fmtMoney(v.revenue)} across ${v.count} car${v.count===1?'':'s'}">
+              <div class="bar-fill" style="width:${w}%;background:${t.color}"></div>
+            </div>
+            <div class="bar-val">${fmtMoney(v.revenue)}</div>
+          </div>`; }).join('')}
+      </div>
+      <div class="chart-legend">
+        ${types.map(t=>`<div class="legend-item"><span class="legend-dot" style="background:${t.color}"></span>${t.label} &middot; ${st.byType[t.key].count} sold &middot; ${fmtMoney(st.byType[t.key].profit)} profit</div>`).join('')}
+      </div>` : emptyState('No sales recorded yet.')}
+    </div>
+    <div class="section-title">Sold cars</div>
+    ${st.sold.length ? st.sold.slice().sort((a,b)=>new Date(b.saleDate||0)-new Date(a.saleDate||0)).map(carRow).join('') : emptyState('Nothing sold yet.')}`;
+  },
+
+  shortlist(){
+    const list = S.cars.filter(c=>c.shortlisted && c.status!=='sold');
+    return `
+    <h1>Shortlist</h1>
+    <p class="muted" style="margin:4px 0 16px">Cars you're watching &mdash; tap to jump to inventory</p>
+    ${list.length ? list.map(carRow).join('') : emptyState('No shortlisted cars. Star a car from Inventory to add it here.')}`;
+  },
+
+  search(){
+    const q = (S.search||'').trim().toLowerCase();
+    const results = q ? S.cars.filter(c => (`${c.make} ${c.model} ${c.year}`).toLowerCase().includes(q)) : [];
+    return `
+    <h1>Search</h1>
+    <div class="search-bar" style="margin-top:14px">
+      <input class="inp" id="search-input" placeholder="Search by make or model…" value="${esc(S.search||'')}" autofocus>
+    </div>
+    ${!q ? emptyState('Start typing a make or model.') : (results.length ? results.map(carRow).join('') : emptyState('No cars match "'+esc(S.search)+'".'))}`;
+  }
+};
+
+function render(){
+  document.getElementById('view').innerHTML = (VIEWS[S.view]||VIEWS.dashboard)();
+  document.querySelectorAll('.nav-item').forEach(el => el.classList.toggle('on', el.dataset.view===S.view));
+  const si = document.getElementById('search-input');
+  if(si){ si.focus(); si.setSelectionRange(si.value.length, si.value.length); }
+  renderModal();
+}
+
+// ── Modal: add/edit car, mark sold ──────────────────────────────────────
+function modalShell(title, bodyHtml){
+  return `<div class="modal-backdrop" data-action="close-modal">
+    <div class="modal" onclick="event.stopPropagation()">
+      <div class="modal-head"><h2>${esc(title)}</h2>
+        <button class="modal-close" data-action="close-modal">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"></path></svg>
+        </button>
+      </div>
+      ${bodyHtml}
+    </div>
+  </div>`;
+}
+
+function carFormBody(car){
+  const c = car || {};
+  const modelsFor = MAKES[c.make] ? MAKES[c.make] : [];
+  return `
+  <div id="car-form">
+    <div class="field-row">
+      <div class="field"><label class="f-label">Make</label>
+        <input class="inp" name="make" list="makes-list" value="${esc(c.make||'')}" data-action="make-change" required>
+        <datalist id="makes-list">${Object.keys(MAKES).map(m=>`<option value="${esc(m)}">`).join('')}</datalist>
+      </div>
+      <div class="field"><label class="f-label">Model</label>
+        <input class="inp" name="model" list="models-list" value="${esc(c.model||'')}" required>
+        <datalist id="models-list">${modelsFor.map(m=>`<option value="${esc(m)}">`).join('')}</datalist>
+      </div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label class="f-label">Year</label><input class="inp" type="number" name="year" min="1950" max="2100" value="${esc(c.year||'')}" required></div>
+      <div class="field"><label class="f-label">Mileage</label><input class="inp" type="number" name="mileage" min="0" value="${esc(c.mileage||'')}" required></div>
+    </div>
+    <div class="field"><label class="f-label">Purchase price</label><input class="inp" type="number" name="purchasePrice" min="0" value="${esc(c.purchasePrice||'')}" required></div>
+    <div class="field"><label class="f-label">Purchase date</label><input class="inp" type="date" name="purchaseDate" value="${esc(c.purchaseDate||todayStr())}" required></div>
+    <div class="field-row">
+      <div class="field"><label class="f-label">Seller name</label><input class="inp" name="sellerName" value="${esc(c.sellerName||'')}"></div>
+      <div class="field"><label class="f-label">Seller contact</label><input class="inp" name="sellerContact" value="${esc(c.sellerContact||'')}" placeholder="Phone / email"></div>
+    </div>
+    <div class="field"><label class="f-label">Lot location</label><input class="inp" name="lotLocation" value="${esc(c.lotLocation||'')}" placeholder="e.g. Row A-3, back lot"></div>
+    <div class="field"><label class="f-label">Notes</label><input class="inp" name="notes" value="${esc(c.notes||'')}"></div>
+    <button class="btn btn-primary btn-block" data-action="submit-car" data-id="${c.id||''}">${c.id?'Save changes':'Add car'}</button>
+  </div>`;
+}
+
+function soldFormBody(car){
+  return `
+  <div id="sold-form">
+    <div class="field"><label class="f-label">Sale price</label><input class="inp" type="number" name="salePrice" min="0" required></div>
+    <div class="field"><label class="f-label">Sale date</label><input class="inp" type="date" name="saleDate" value="${todayStr()}" required></div>
+    <div class="field"><label class="f-label">Sold via</label>
+      <select class="inp" name="saleType">
+        <option value="individual">Individual buyer</option>
+        <option value="auction">Auction</option>
+        <option value="junk">Junk / salvage</option>
+      </select>
+    </div>
+    <div class="field-row">
+      <div class="field"><label class="f-label">Buyer name</label><input class="inp" name="buyerName"></div>
+      <div class="field"><label class="f-label">Buyer contact</label><input class="inp" name="buyerContact" placeholder="Phone / email"></div>
+    </div>
+    <button class="btn btn-primary btn-block" data-action="submit-sold" data-id="${car.id}">Mark as sold</button>
+  </div>`;
+}
+
+function carDetailBody(car){
+  const dol = daysOnLot(car);
+  return `
+  <div class="card" style="margin-bottom:14px">
+    <div class="stat-label">${car.status==='sold'?'Days it sat before selling':'Days on lot'}</div>
+    <div class="stat-value">${dol}</div>
+  </div>
+  <div class="field-row"><div class="field"><div class="f-label">Mileage</div>${fmtNum(car.mileage)} mi</div>
+    <div class="field"><div class="f-label">Purchase price</div>${fmtMoney(car.purchasePrice)}</div></div>
+  <div class="field-row"><div class="field"><div class="f-label">Purchased</div>${esc(car.purchaseDate)}</div>
+    <div class="field"><div class="f-label">Lot location</div>${esc(car.lotLocation||'—')}</div></div>
+  <div class="field-row"><div class="field"><div class="f-label">Seller</div>${esc(car.sellerName||'—')}</div>
+    <div class="field"><div class="f-label">Seller contact</div>${esc(car.sellerContact||'—')}</div></div>
+  ${car.status==='sold' ? `
+  <div class="field-row"><div class="field"><div class="f-label">Sale price</div>${fmtMoney(car.salePrice)}</div>
+    <div class="field"><div class="f-label">Sold</div>${esc(car.saleDate)}</div></div>
+  <div class="field-row"><div class="field"><div class="f-label">Sold via</div>${esc(car.saleType||'—')}</div>
+    <div class="field"><div class="f-label">Profit</div>${fmtMoney((+car.salePrice||0)-(+car.purchasePrice||0))}</div></div>
+  <div class="field-row"><div class="field"><div class="f-label">Buyer</div>${esc(car.buyerName||'—')}</div>
+    <div class="field"><div class="f-label">Buyer contact</div>${esc(car.buyerContact||'—')}</div></div>` : ''}
+  ${car.notes ? `<div class="field"><div class="f-label">Notes</div>${esc(car.notes)}</div>` : ''}
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+    <button class="btn btn-outline" data-action="edit-car" data-id="${car.id}">Edit</button>
+    ${car.status==='sold'
+      ? `<button class="btn btn-outline" data-action="relist-car" data-id="${car.id}">Relist</button>`
+      : `<button class="btn btn-primary" data-action="open-sold-form" data-id="${car.id}">Mark sold</button>`}
+    <button class="btn btn-danger btn-ghost" data-action="delete-car" data-id="${car.id}">Delete</button>
+  </div>`;
+}
+
+function renderModal(){
+  const root = document.getElementById('modal-root');
+  if(!S.modal){ root.innerHTML=''; return; }
+  const {type, id} = S.modal;
+  const car = id ? S.cars.find(c=>c.id===id) : null;
+  let html = '';
+  if(type==='add') html = modalShell('Add car', carFormBody());
+  else if(type==='edit') html = modalShell('Edit car', carFormBody(car));
+  else if(type==='detail') html = modalShell(`${car.year} ${car.make} ${car.model}`, carDetailBody(car));
+  else if(type==='sold') html = modalShell(`Mark sold — ${car.make} ${car.model}`, soldFormBody(car));
+  root.innerHTML = html;
+}
+
+// ── Delegated actions ────────────────────────────────────────────────────
+function formData(el){
+  const data = {};
+  el.querySelectorAll('[name]').forEach(inp => { data[inp.name] = inp.type==='number' ? (inp.value===''?null:Number(inp.value)) : inp.value; });
+  return data;
+}
+
+const ACTIONS = {
+  'nav'(el){ S.view = el.dataset.view; S.modal=null; render(); },
+  'go-search'(){ S.view='search'; S.modal=null; render(); },
+  'add-car'(){ S.modal = {type:'add'}; renderModal(); },
+  'open-car'(el){ S.modal = {type:'detail', id:el.dataset.id}; renderModal(); },
+  'edit-car'(el){ S.modal = {type:'edit', id:el.dataset.id}; renderModal(); },
+  'open-sold-form'(el){ S.modal = {type:'sold', id:el.dataset.id}; renderModal(); },
+  'close-modal'(){ S.modal=null; renderModal(); },
+  'make-change'(el){
+    const models = MAKES[el.value] || [];
+    const dl = document.getElementById('models-list');
+    if(dl) dl.innerHTML = models.map(m=>`<option value="${esc(m)}">`).join('');
+  },
+  async 'submit-car'(el){
+    const form = document.getElementById('car-form');
+    const data = formData(form);
+    if(!data.make || !data.model || !data.year || !data.mileage || data.purchasePrice==null || !data.purchaseDate){
+      alert('Please fill in make, model, year, mileage, purchase price and purchase date.'); return;
+    }
+    if(!el.dataset.id) data.status = 'in_stock';
+    try{ await saveCar(data, el.dataset.id||null); S.modal=null; renderModal(); }
+    catch(e){ alert('Could not save: '+e.message); }
+  },
+  async 'submit-sold'(el){
+    const form = document.getElementById('sold-form');
+    const data = formData(form);
+    if(data.salePrice==null || !data.saleDate){ alert('Please fill in sale price and date.'); return; }
+    try{ await markSold(el.dataset.id, data); S.modal=null; renderModal(); }
+    catch(e){ alert('Could not save: '+e.message); }
+  },
+  async 'relist-car'(el){
+    if(!confirm('Move this car back into active inventory?')) return;
+    await relist(el.dataset.id); S.modal=null; renderModal();
+  },
+  async 'delete-car'(el){
+    if(!confirm('Delete this car permanently? This cannot be undone.')) return;
+    try{ await removeCar(el.dataset.id); S.modal=null; renderModal(); }
+    catch(e){ alert('Could not delete: '+e.message); }
+  },
+  async 'toggle-star'(el, ev){
+    ev.stopPropagation();
+    await toggleShortlist(el.dataset.id, el.dataset.cur==='1');
+  }
+};
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-action]'); if(!el) return;
+  const fn = ACTIONS[el.dataset.action]; if(fn) fn(el, e);
+});
+document.addEventListener('input', e => {
+  if(e.target.id === 'search-input'){ S.search = e.target.value; render(); }
+});
+
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+render();
+</script>
+</body>
+</html>
