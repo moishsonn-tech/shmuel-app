@@ -3,96 +3,97 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Shmuel — Bye Bye Auto Inventory</title>
+<title>Bye Bye Auto — Inventory</title>
 <link rel="manifest" href="manifest.json">
 <style>
-/* ── Design tokens ─────────────────────────────────────────────────────────── */
+/* ── Design tokens: rugged/industrial — safety orange, steel, sharp edges ──── */
 :root{
-  --accent:#d9631e;            /* burnt-orange, showroom "for sale" energy */
+  --accent:#d9631e;            /* safety-orange, used sparingly */
   --accent-ink:#ffffff;
   --asphalt:#1c1f22;
-  --bg:#f5f4f2; --surface:#fff; --line:#e4e1db;
-  --ink:#20221f; --ink-2:#5c5e58; --ink-3:#84867e; --ink-4:#a9aba2;
+  --bg:#eeece7; --surface:#fff; --line:#c7c4bb;
+  --ink:#18191a; --ink-2:#4a4c48; --ink-3:#6c6e68; --ink-4:#93958d;
   --good:#0ca30c; --good-bg:#e9f7e9;
-  --radius:14px; --radius-sm:9px;
-  --shadow:0 2px 8px rgba(0,0,0,.07),0 1px 2px rgba(0,0,0,.05);
+  --radius:8px; --radius-sm:6px;
+  --shadow:0 2px 6px rgba(0,0,0,.12),0 1px 2px rgba(0,0,0,.08);
   --series-1:#2a78d6; --series-2:#eb6834; --series-3:#1baf7a; /* dataviz categorical slots 1-3 */
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
 body{font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
-  background:var(--bg);color:var(--ink);font-size:14px;-webkit-font-smoothing:antialiased;
-  padding-bottom:calc(64px + env(safe-area-inset-bottom));}
+  background:var(--bg);color:var(--ink);font-size:15px;-webkit-font-smoothing:antialiased;
+  padding-bottom:calc(68px + env(safe-area-inset-bottom));}
 
 /* header */
-.app-header{background:var(--asphalt);border-bottom:3px solid var(--accent);height:56px;
+.app-header{background:var(--asphalt);border-bottom:4px solid var(--accent);height:60px;
   display:flex;align-items:center;justify-content:space-between;padding:0 16px;
   position:sticky;top:0;z-index:100;box-shadow:var(--shadow)}
-.logo{display:flex;align-items:center;gap:9px;color:#fff}
+.logo{display:flex;align-items:center;gap:10px;color:#fff}
 .logo svg{flex:none}
-.logo-name{font-size:17px;font-weight:800;letter-spacing:-.3px}
-.logo-sub{font-size:10px;color:#c7c9c5;font-weight:600;letter-spacing:.4px;text-transform:uppercase}
+.logo-name{font-size:18px;font-weight:900;letter-spacing:.2px;text-transform:uppercase}
+.logo-sub{font-size:10px;color:#c7c9c5;font-weight:700;letter-spacing:.6px;text-transform:uppercase}
 .header-actions{display:flex;gap:8px}
-.icon-btn{width:34px;height:34px;border-radius:9px;background:rgba(255,255,255,.08);border:none;
+.icon-btn{width:40px;height:40px;border-radius:var(--radius-sm);background:rgba(255,255,255,.1);border:1.5px solid rgba(255,255,255,.16);
   color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background .18s}
-.icon-btn:hover{background:rgba(255,255,255,.16)}
+.icon-btn:hover{background:rgba(255,255,255,.18)}
 .icon-btn.active{background:var(--accent)}
 
 .main{padding:16px;max-width:1100px;margin:0 auto}
 
 /* cards & primitives */
-.card{background:var(--surface);border-radius:var(--radius);border:1px solid var(--line);
+.card{background:var(--surface);border-radius:var(--radius);border:1.5px solid var(--line);
   padding:18px 20px;margin-bottom:14px;box-shadow:var(--shadow)}
-.stat-label{font-size:10px;font-weight:700;color:var(--ink-3);text-transform:uppercase;letter-spacing:.6px}
-.section-title{font-size:10px;font-weight:700;color:var(--ink-3);text-transform:uppercase;
+.stat-label{font-size:10px;font-weight:800;color:var(--ink-3);text-transform:uppercase;letter-spacing:.6px}
+.section-title{font-size:10px;font-weight:800;color:var(--ink-3);text-transform:uppercase;
   letter-spacing:.6px;margin:18px 0 8px 2px}
 .section-title:first-child{margin-top:0}
-h1{font-size:22px;font-weight:800;letter-spacing:-.4px}
-h2{font-size:17px;font-weight:800;letter-spacing:-.3px}
+h1{font-size:23px;font-weight:900;letter-spacing:-.2px;text-transform:uppercase}
+h2{font-size:17px;font-weight:800;letter-spacing:-.2px}
 .muted{color:var(--ink-2)}
 
-.btn{padding:9px 16px;border-radius:var(--radius-sm);font-size:13px;font-weight:600;cursor:pointer;
-  border:1px solid transparent;display:inline-flex;align-items:center;gap:6px;transition:all .18s;
-  background:var(--surface);color:var(--ink)}
+.btn{padding:12px 18px;border-radius:var(--radius-sm);font-size:13px;font-weight:800;cursor:pointer;
+  border:1.5px solid transparent;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:all .18s;
+  background:var(--surface);color:var(--ink);text-transform:uppercase;letter-spacing:.3px;min-height:44px}
 .btn-primary{background:var(--accent);color:#fff}
 .btn-primary:hover{transform:translateY(-1px);filter:brightness(.96)}
-.btn-outline{border-color:var(--line);background:#fff}
+.btn-outline{border-color:var(--ink);background:#fff}
 .btn-outline:hover{border-color:var(--accent);color:var(--accent)}
-.btn-ghost{background:transparent;color:var(--ink-2)}
+.btn-ghost{background:transparent;color:var(--ink-2);border-color:transparent}
 .btn-ghost:hover{background:var(--bg)}
-.btn-sm{padding:6px 11px;font-size:12px}
+.btn-sm{padding:8px 12px;font-size:12px;min-height:36px}
 .btn-danger{color:#b23a2f}
 .btn-block{width:100%;justify-content:center}
 
-.inp,select.inp{background:#fff;border:1.5px solid var(--line);border-radius:8px;padding:9px 12px;
-  width:100%;font-size:14px;font-family:inherit;color:var(--ink)}
-.inp:focus{outline:none;border-color:var(--accent)}
-label.f-label{font-size:11px;font-weight:700;color:var(--ink-3);text-transform:uppercase;
-  letter-spacing:.4px;display:block;margin-bottom:5px}
-.field{margin-bottom:13px}
+.inp,select.inp{background:#fff;border:1.5px solid var(--line);border-radius:var(--radius-sm);padding:12px 13px;
+  width:100%;font-size:15px;font-family:inherit;color:var(--ink);min-height:44px}
+.inp:focus{outline:none;border-color:var(--accent);border-width:2px}
+label.f-label{font-size:11px;font-weight:800;color:var(--ink-3);text-transform:uppercase;
+  letter-spacing:.4px;display:block;margin-bottom:6px}
+.field{margin-bottom:14px}
 .field-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:480px){.field-row{grid-template-columns:1fr}}
 
 /* stat grid */
 .stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:16px}
-.stat-tile{background:var(--surface);border-radius:var(--radius);border:1px solid var(--line);
-  padding:16px 18px;box-shadow:var(--shadow)}
-.stat-value{font-size:26px;font-weight:800;letter-spacing:-.6px;margin-top:4px;font-variant-numeric:tabular-nums}
+.stat-tile{background:var(--surface);border-radius:var(--radius);border:1.5px solid var(--line);
+  border-left:4px solid var(--line);padding:16px 18px;box-shadow:var(--shadow)}
+.stat-value{font-size:28px;font-weight:900;letter-spacing:-.5px;margin-top:4px;font-variant-numeric:tabular-nums}
 .stat-value.accent{color:var(--accent)}
 .stat-value.good{color:var(--good)}
 
 /* nav cards on dashboard */
 .nav-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
-.nav-card{background:var(--surface);border-radius:var(--radius);border:1px solid var(--line);
+.nav-card{background:var(--surface);border-radius:var(--radius);border:1.5px solid var(--line);
   padding:18px;box-shadow:var(--shadow);cursor:pointer;transition:transform .18s,border-color .18s;
   display:flex;flex-direction:column;gap:6px}
 .nav-card:hover{transform:translateY(-2px);border-color:var(--accent)}
 .nav-card svg{color:var(--accent)}
-.nav-card .nc-title{font-weight:800;font-size:15px}
+.nav-card .nc-title{font-weight:800;font-size:15px;text-transform:uppercase;letter-spacing:.2px}
 .nav-card .nc-sub{font-size:12px;color:var(--ink-3)}
 
 /* car list */
-.car-row{display:flex;align-items:center;gap:12px;padding:13px 14px;border:1px solid var(--line);
-  border-radius:var(--radius-sm);margin-bottom:8px;background:#fff;cursor:pointer;transition:border-color .18s}
+.car-row{display:flex;align-items:center;gap:12px;padding:14px;border:1.5px solid var(--line);
+  border-radius:var(--radius-sm);margin-bottom:8px;background:#fff;cursor:pointer;transition:border-color .18s;min-height:44px}
 .car-row:hover{border-color:var(--accent)}
 .car-main{flex:1;min-width:0}
 .car-title{font-weight:700;font-size:14.5px}
@@ -101,10 +102,10 @@ label.f-label{font-size:11px;font-weight:700;color:var(--ink-3);text-transform:u
 .car-meta-item{text-align:right}
 .car-meta-label{font-size:9px;font-weight:700;color:var(--ink-4);text-transform:uppercase;letter-spacing:.4px}
 .car-meta-value{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
-.star-btn{background:none;border:none;cursor:pointer;color:var(--ink-4);padding:4px;flex:none}
+.star-btn{background:none;border:none;cursor:pointer;color:var(--ink-4);padding:10px;margin:-10px;flex:none}
 .star-btn.on{color:var(--accent)}
-.badge{font-size:10px;font-weight:700;padding:3px 8px;border-radius:20px;text-transform:uppercase;
-  letter-spacing:.3px;white-space:nowrap}
+.badge{font-size:10px;font-weight:800;padding:4px 9px;border-radius:20px;text-transform:uppercase;
+  letter-spacing:.3px;white-space:nowrap;border:1px solid transparent}
 .badge-stock{background:#e7edf8;color:var(--series-1)}
 .badge-sold{background:var(--good-bg);color:var(--good)}
 .badge-days-hot{background:#fdeee7;color:var(--series-2)}
@@ -124,8 +125,8 @@ label.f-label{font-size:11px;font-weight:700;color:var(--ink-3);text-transform:u
   overflow-y:auto;padding:20px 20px calc(20px + env(safe-area-inset-bottom))}
 @media(min-width:600px){.modal{border-radius:16px}}
 .modal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
-.modal-close{background:var(--bg);border:none;width:30px;height:30px;border-radius:8px;cursor:pointer;
-  display:flex;align-items:center;justify-content:center;color:var(--ink-2)}
+.modal-close{background:var(--bg);border:1.5px solid var(--line);width:40px;height:40px;border-radius:var(--radius-sm);cursor:pointer;
+  display:flex;align-items:center;justify-content:center;color:var(--ink-2);flex:none}
 
 /* financials chart */
 .bar-chart{display:flex;flex-direction:column;gap:14px}
@@ -139,13 +140,14 @@ label.f-label{font-size:11px;font-weight:700;color:var(--ink-3);text-transform:u
 .legend-dot{width:9px;height:9px;border-radius:3px}
 
 /* bottom nav */
-.bottom-nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);
-  display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:100;box-shadow:0 -2px 8px rgba(0,0,0,.05)}
-.nav-item{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 4px 8px;
-  background:none;border:none;cursor:pointer;color:var(--ink-4);font-size:10px;font-weight:700;
+.bottom-nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:2px solid var(--line);
+  display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:100;box-shadow:0 -2px 8px rgba(0,0,0,.08)}
+.nav-item{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;
+  min-height:56px;justify-content:center;
+  background:none;border:none;cursor:pointer;color:var(--ink-4);font-size:10px;font-weight:800;
   text-transform:uppercase;letter-spacing:.3px;transition:color .18s}
 .nav-item.on{color:var(--accent)}
-.nav-item svg{width:20px;height:20px}
+.nav-item svg{width:22px;height:22px}
 
 .warn-banner{background:#fdeee7;border:1px solid #f4c6ab;color:#9a4a1f;border-radius:var(--radius-sm);
   padding:10px 14px;font-size:12px;margin-bottom:14px;display:flex;gap:8px;align-items:flex-start}
@@ -160,7 +162,7 @@ label.f-label{font-size:11px;font-weight:700;color:var(--ink-3);text-transform:u
       <circle cx="17" cy="17" r="2"></circle>
       <path d="M9 17h6"></path>
     </svg>
-    <div><div class="logo-name">Shmuel</div><div class="logo-sub">Bye Bye Auto</div></div>
+    <div><div class="logo-name">Bye Bye Auto</div><div class="logo-sub">Inventory</div></div>
   </div>
   <div class="header-actions">
     <button class="icon-btn" data-action="go-search" title="Search">
@@ -205,11 +207,12 @@ import {
 // Create a free project at console.firebase.google.com → Build → Firestore →
 // Create database → copy the web config from Project Settings into here.
 const firebaseConfig = {
-  apiKey: "<FIREBASE_API_KEY>",
-  authDomain: "<FIREBASE_PROJECT_ID>.firebaseapp.com",
-  projectId: "<FIREBASE_PROJECT_ID>",
-  storageBucket: "<FIREBASE_PROJECT_ID>.appspot.com",
-  appId: "<FIREBASE_APP_ID>"
+  apiKey: "AIzaSyCuYpZBCR4fOQkAlUsAbmzDF2Oce0oAbMc",
+  authDomain: "bye-bye-auto.firebaseapp.com",
+  projectId: "bye-bye-auto",
+  storageBucket: "bye-bye-auto.firebasestorage.app",
+  messagingSenderId: "645179858007",
+  appId: "1:645179858007:web:9479fa27af53f2aafad712"
 };
 const fbApp = initializeApp(firebaseConfig);
 const db = getFirestore(fbApp);
