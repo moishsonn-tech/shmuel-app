@@ -8,7 +8,7 @@
 <style>
 /* ── Design tokens: rugged/industrial — safety orange, steel, sharp edges ──── */
 :root{
-  --accent:#d9631e;            /* safety-orange, used sparingly */
+  --accent:#c41230;            /* dealership red — showroom banner / racing red */
   --accent-ink:#ffffff;
   --asphalt:#1c1f22;
   --bg:#eeece7; --surface:#fff; --line:#c7c4bb;
@@ -72,6 +72,16 @@ label.f-label{font-size:11px;font-weight:800;color:var(--ink-3);text-transform:u
 .field{margin-bottom:14px}
 .field-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media(max-width:480px){.field-row{grid-template-columns:1fr}}
+
+/* searchable combobox (make/model) — custom, not native <datalist> for iOS reliability */
+.combo-wrap{position:relative}
+.combo-list{display:none;position:absolute;top:100%;left:0;right:0;margin-top:4px;max-height:240px;
+  overflow-y:auto;background:#fff;border:1.5px solid var(--ink);border-radius:var(--radius-sm);
+  box-shadow:0 6px 16px rgba(0,0,0,.14);z-index:50}
+.combo-list.open{display:block}
+.combo-option{padding:12px 13px;font-size:14px;cursor:pointer;border-bottom:1px solid var(--line)}
+.combo-option:last-child{border-bottom:none}
+.combo-option:hover,.combo-option:active{background:var(--bg)}
 
 /* stat grid */
 .stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:16px}
@@ -230,48 +240,81 @@ function todayStr(){ const d=new Date(); return d.getFullYear()+'-'+String(d.get
 function daysBetween(a,b){ if(!a) return 0; const d = (new Date(b||todayStr()) - new Date(a))/86400000; return Math.max(0, Math.round(d)); }
 function daysOnLot(car){ return daysBetween(car.purchaseDate, car.status==='sold' ? car.saleDate : todayStr()); }
 
-// ── Make/model reference data (searchable dropdowns via <datalist>) ─────────
+// ── Make/model reference data (custom searchable combobox, not native <datalist> — ─────
+// iOS Safari's datalist support is unreliable, so this is hand-rolled for real cross-device use)
 const MAKES = {
-  Acura:["ILX","MDX","RDX","TLX","Integra","NSX"],
-  "Alfa Romeo":["Giulia","Stelvio","4C"],
-  "Aston Martin":["DB11","Vantage","DBX"],
-  Audi:["A3","A4","A5","A6","A8","Q3","Q5","Q7","Q8","e-tron","TT","R8"],
-  Bentley:["Continental","Bentayga","Flying Spur"],
-  BMW:["2 Series","3 Series","4 Series","5 Series","7 Series","X1","X3","X5","X7","Z4","i4"],
-  Buick:["Encore","Enclave","Envision","LaCrosse","Regal"],
-  Cadillac:["CT4","CT5","Escalade","XT4","XT5","XT6"],
-  Chevrolet:["Silverado","Equinox","Malibu","Tahoe","Suburban","Traverse","Camaro","Corvette","Colorado","Trax","Blazer","Impala"],
-  Chrysler:["300","Pacifica","Voyager"],
-  Dodge:["Charger","Challenger","Durango","Journey","Grand Caravan"],
-  Ferrari:["488","Portofino","Roma","F8"],
-  Fiat:["500","500X"],
-  Ford:["F-150","F-250","Escape","Explorer","Edge","Expedition","Focus","Fusion","Mustang","Ranger","Bronco","Transit"],
-  GMC:["Sierra","Terrain","Acadia","Yukon","Canyon"],
-  Genesis:["G70","G80","G90","GV70","GV80"],
-  Honda:["Accord","Civic","CR-V","Pilot","Odyssey","HR-V","Ridgeline","Fit","Passport"],
-  Hyundai:["Elantra","Sonata","Tucson","Santa Fe","Kona","Palisade","Accent","Venue"],
-  Infiniti:["Q50","Q60","QX50","QX60","QX80"],
-  Jaguar:["XE","XF","F-Pace","E-Pace","I-Pace"],
-  Jeep:["Wrangler","Grand Cherokee","Cherokee","Compass","Renegade","Gladiator"],
-  Kia:["Optima","Forte","Sorento","Sportage","Telluride","Soul","Rio","Niro"],
-  "Land Rover":["Range Rover","Range Rover Sport","Discovery","Defender","Evoque"],
-  Lexus:["ES","IS","RX","NX","GX","LX","LS","UX"],
-  Lincoln:["Navigator","Aviator","Corsair","Nautilus"],
-  Maserati:["Ghibli","Levante","Quattroporte"],
-  Mazda:["Mazda3","Mazda6","CX-5","CX-9","CX-30","MX-5 Miata"],
-  "Mercedes-Benz":["C-Class","E-Class","S-Class","GLC","GLE","GLS","A-Class","CLA","G-Class"],
-  Mini:["Cooper","Countryman","Clubman"],
-  Mitsubishi:["Outlander","Eclipse Cross","Mirage"],
-  Nissan:["Altima","Sentra","Maxima","Rogue","Murano","Pathfinder","Frontier","Titan","Kicks","Versa"],
-  Porsche:["911","Cayenne","Macan","Panamera","Taycan","718"],
-  Ram:["1500","2500","3500","ProMaster"],
-  Subaru:["Outback","Forester","Crosstrek","Impreza","Legacy","Ascent","WRX"],
-  Tesla:["Model 3","Model S","Model X","Model Y"],
-  Toyota:["Camry","Corolla","RAV4","Highlander","Tacoma","Tundra","Sienna","4Runner","Prius","Avalon","Yaris","Sequoia","Venza","C-HR"],
-  Volkswagen:["Jetta","Passat","Tiguan","Atlas","Golf","ID.4"],
-  Volvo:["S60","S90","XC40","XC60","XC90"],
+  Acura:["ILX","MDX","RDX","TLX","TSX","TL","RL","RLX","Integra","NSX","ZDX","CL"],
+  "Alfa Romeo":["Giulia","Stelvio","4C","Tonale","Giulietta"],
+  "Aston Martin":["DB11","DB9","Vantage","DBX","Rapide","Vanquish"],
+  Audi:["A3","A4","A4 allroad","A5","A6","A6 allroad","A7","A8","Q3","Q4 e-tron","Q5","Q7","Q8","e-tron","e-tron GT","TT","R8","S3","S4","S5","S6","RS5","RS7"],
+  Bentley:["Continental","Continental GT","Bentayga","Flying Spur","Mulsanne"],
+  BMW:["1 Series","2 Series","3 Series","4 Series","5 Series","6 Series","7 Series","8 Series","X1","X2","X3","X4","X5","X6","X7","Z4","i3","i4","i7","iX","M2","M3","M4","M5"],
+  Buick:["Encore","Encore GX","Enclave","Envision","Envista","LaCrosse","Regal","Verano","Cascada"],
+  Cadillac:["CT4","CT5","CT6","ATS","CTS","XTS","Escalade","XT4","XT5","XT6","SRX","Lyriq"],
+  Chevrolet:["Silverado 1500","Silverado 2500HD","Silverado 3500HD","Equinox","Malibu","Tahoe","Suburban","Traverse","Camaro","Corvette","Colorado","Trax","Trailblazer","Blazer","Impala","Cruze","Sonic","Spark","Bolt EV","Bolt EUV","Volt","Express"],
+  Chrysler:["300","Pacifica","Voyager","200","Town & Country","PT Cruiser"],
+  Dodge:["Charger","Challenger","Durango","Journey","Grand Caravan","Dart","Avenger","Nitro","Hornet"],
+  Ferrari:["488","Portofino","Roma","F8","812","California","Roma Spider","SF90"],
+  Fiat:["500","500X","500L","124 Spider"],
+  Ford:["F-150","F-250 Super Duty","F-350 Super Duty","Ranger","Maverick","Escape","Explorer","Edge","Expedition","Bronco","Bronco Sport","Focus","Fusion","Fiesta","Taurus","Mustang","Mustang Mach-E","Transit","Transit Connect","EcoSport","Flex","C-Max"],
+  GMC:["Sierra 1500","Sierra 2500HD","Sierra 3500HD","Terrain","Acadia","Yukon","Yukon XL","Canyon","Savana","Envoy"],
+  Genesis:["G70","G80","G90","GV60","GV70","GV80"],
+  Honda:["Accord","Civic","CR-V","HR-V","Pilot","Passport","Odyssey","Ridgeline","Fit","Insight","Element","CR-Z","S2000","Prologue"],
+  Hyundai:["Elantra","Sonata","Accent","Tucson","Santa Fe","Santa Cruz","Kona","Palisade","Venue","Veloster","Ioniq","Ioniq 5","Ioniq 6","Genesis Coupe","Azera"],
+  Infiniti:["Q50","Q60","Q70","QX30","QX50","QX55","QX60","QX70","QX80","G35","G37","FX35","M37"],
+  Jaguar:["XE","XF","XJ","F-Type","F-Pace","E-Pace","I-Pace","XK"],
+  Jeep:["Wrangler","Wrangler Unlimited","Grand Cherokee","Grand Cherokee L","Cherokee","Compass","Renegade","Gladiator","Patriot","Liberty","Commander"],
+  Kia:["Forte","K5","Optima","Rio","Soul","Seltos","Sportage","Sorento","Telluride","Niro","EV6","Stinger","Sedona","Carnival","Cadenza"],
+  "Land Rover":["Range Rover","Range Rover Sport","Range Rover Velar","Range Rover Evoque","Discovery","Discovery Sport","Defender","LR2","LR4"],
+  Lexus:["ES","IS","GS","LS","RC","RX","NX","GX","LX","UX","LC","RZ","CT"],
+  Lincoln:["Navigator","Aviator","Corsair","Nautilus","Continental","MKC","MKX","MKZ","MKS"],
+  Maserati:["Ghibli","Levante","Quattroporte","GranTurismo","MC20"],
+  Mazda:["Mazda3","Mazda6","CX-3","CX-30","CX-5","CX-50","CX-9","CX-90","MX-5 Miata","MX-30","Tribute","CX-7"],
+  "Mercedes-Benz":["A-Class","C-Class","E-Class","S-Class","CLA","CLS","GLA","GLB","GLC","GLE","GLS","G-Class","EQB","EQE","EQS","Metris","Sprinter","SL","SLK"],
+  Mini:["Cooper","Cooper Countryman","Cooper Clubman","Cooper Convertible","Paceman","Cooper S"],
+  Mitsubishi:["Outlander","Outlander Sport","Eclipse Cross","Mirage","Mirage G4","Lancer","Galant","Endeavor"],
+  Nissan:["Altima","Sentra","Maxima","Versa","Rogue","Rogue Sport","Murano","Pathfinder","Armada","Kicks","Frontier","Titan","Titan XD","Leaf","Ariya","370Z","GT-R","Juke","Cube","Quest","NV200"],
+  Porsche:["911","718 Cayman","718 Boxster","Cayenne","Macan","Panamera","Taycan"],
+  Ram:["1500","2500","3500","ProMaster","ProMaster City","Dakota"],
+  Subaru:["Outback","Forester","Crosstrek","Impreza","Legacy","Ascent","WRX","BRZ","Solterra","Baja"],
+  Tesla:["Model 3","Model S","Model X","Model Y","Cybertruck","Roadster"],
+  Toyota:["Camry","Corolla","Corolla Cross","RAV4","Highlander","4Runner","Tacoma","Tundra","Sequoia","Sienna","Venza","C-HR","Prius","Prius Prime","Avalon","Yaris","Land Cruiser","Mirai","GR86","GR Corolla","GR Supra","bZ4X","Matrix","FJ Cruiser"],
+  Volkswagen:["Jetta","Passat","Golf","GTI","Golf R","Tiguan","Atlas","Atlas Cross Sport","ID.4","Beetle","CC","Arteon","Taos"],
+  Volvo:["S60","S90","V60","V90","XC40","XC60","XC90","C40"],
   Other:[]
 };
+
+const MAKE_NAMES = Object.keys(MAKES);
+function filterOptions(list, q){
+  q = (q||'').trim().toLowerCase();
+  const src = q ? list.filter(v => v.toLowerCase().includes(q)) : list;
+  return src.slice(0, 60);
+}
+function comboField(label, name, value, extraAttrs){
+  return `
+  <div class="field combo-wrap">
+    <label class="f-label">${label}</label>
+    <input class="inp" name="${name}" data-combo="${name}" autocomplete="off" value="${esc(value||'')}" ${extraAttrs||''}>
+    <div class="combo-list" data-combo-list="${name}"></div>
+  </div>`;
+}
+function renderComboList(inputEl){
+  const name = inputEl.dataset.combo;
+  const listEl = inputEl.parentElement.querySelector(`[data-combo-list="${name}"]`);
+  if(!listEl) return;
+  let options;
+  if(name === 'make') options = MAKE_NAMES;
+  else { // model — scoped to whatever the make field currently holds
+    const form = inputEl.closest('#car-form');
+    const makeVal = form ? form.querySelector('[data-combo="make"]').value.trim() : '';
+    options = MAKES[makeVal] || [];
+  }
+  const filtered = filterOptions(options, inputEl.value);
+  if(!filtered.length){ listEl.classList.remove('open'); listEl.innerHTML=''; return; }
+  listEl.innerHTML = filtered.map(o => `<div class="combo-option" data-action="combo-pick" data-combo-pick="${name}">${esc(o)}</div>`).join('');
+  listEl.classList.add('open');
+}
+function closeAllCombos(){ document.querySelectorAll('.combo-list.open').forEach(el => el.classList.remove('open')); }
 
 // ── Firestore live sync ──────────────────────────────────────────────────
 onSnapshot(query(carsCol, orderBy('createdAt','desc')), snap => {
@@ -453,8 +496,8 @@ function render(){
 
 // ── Modal: add/edit car, mark sold ──────────────────────────────────────
 function modalShell(title, bodyHtml){
-  return `<div class="modal-backdrop" data-action="close-modal">
-    <div class="modal" onclick="event.stopPropagation()">
+  return `<div class="modal-backdrop" data-action="backdrop-close">
+    <div class="modal">
       <div class="modal-head"><h2>${esc(title)}</h2>
         <button class="modal-close" data-action="close-modal">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"></path></svg>
@@ -467,18 +510,11 @@ function modalShell(title, bodyHtml){
 
 function carFormBody(car){
   const c = car || {};
-  const modelsFor = MAKES[c.make] ? MAKES[c.make] : [];
   return `
   <div id="car-form">
     <div class="field-row">
-      <div class="field"><label class="f-label">Make</label>
-        <input class="inp" name="make" list="makes-list" value="${esc(c.make||'')}" data-action="make-change" required>
-        <datalist id="makes-list">${Object.keys(MAKES).map(m=>`<option value="${esc(m)}">`).join('')}</datalist>
-      </div>
-      <div class="field"><label class="f-label">Model</label>
-        <input class="inp" name="model" list="models-list" value="${esc(c.model||'')}" required>
-        <datalist id="models-list">${modelsFor.map(m=>`<option value="${esc(m)}">`).join('')}</datalist>
-      </div>
+      ${comboField('Make', 'make', c.make, 'required placeholder="Tap to browse or type"')}
+      ${comboField('Model', 'model', c.model, 'required placeholder="Pick a make first"')}
     </div>
     <div class="field-row">
       <div class="field"><label class="f-label">Year</label><input class="inp" type="number" name="year" min="1950" max="2100" value="${esc(c.year||'')}" required></div>
@@ -490,7 +526,7 @@ function carFormBody(car){
       <div class="field"><label class="f-label">Seller name</label><input class="inp" name="sellerName" value="${esc(c.sellerName||'')}"></div>
       <div class="field"><label class="f-label">Seller contact</label><input class="inp" name="sellerContact" value="${esc(c.sellerContact||'')}" placeholder="Phone / email"></div>
     </div>
-    <div class="field"><label class="f-label">Lot location</label><input class="inp" name="lotLocation" value="${esc(c.lotLocation||'')}" placeholder="e.g. Row A-3, back lot"></div>
+    <div class="field"><label class="f-label">Location</label><input class="inp" name="lotLocation" value="${esc(c.lotLocation||'')}" placeholder="e.g. Row A-3, back lot"></div>
     <div class="field"><label class="f-label">Notes</label><input class="inp" name="notes" value="${esc(c.notes||'')}"></div>
     <button class="btn btn-primary btn-block" data-action="submit-car" data-id="${c.id||''}">${c.id?'Save changes':'Add car'}</button>
   </div>`;
@@ -526,7 +562,7 @@ function carDetailBody(car){
   <div class="field-row"><div class="field"><div class="f-label">Mileage</div>${fmtNum(car.mileage)} mi</div>
     <div class="field"><div class="f-label">Purchase price</div>${fmtMoney(car.purchasePrice)}</div></div>
   <div class="field-row"><div class="field"><div class="f-label">Purchased</div>${esc(car.purchaseDate)}</div>
-    <div class="field"><div class="f-label">Lot location</div>${esc(car.lotLocation||'—')}</div></div>
+    <div class="field"><div class="f-label">Location</div>${esc(car.lotLocation||'—')}</div></div>
   <div class="field-row"><div class="field"><div class="f-label">Seller</div>${esc(car.sellerName||'—')}</div>
     <div class="field"><div class="f-label">Seller contact</div>${esc(car.sellerContact||'—')}</div></div>
   ${car.status==='sold' ? `
@@ -574,10 +610,19 @@ const ACTIONS = {
   'edit-car'(el){ S.modal = {type:'edit', id:el.dataset.id}; renderModal(); },
   'open-sold-form'(el){ S.modal = {type:'sold', id:el.dataset.id}; renderModal(); },
   'close-modal'(){ S.modal=null; renderModal(); },
-  'make-change'(el){
-    const models = MAKES[el.value] || [];
-    const dl = document.getElementById('models-list');
-    if(dl) dl.innerHTML = models.map(m=>`<option value="${esc(m)}">`).join('');
+  'backdrop-close'(el, ev){ if(ev.target === el){ S.modal=null; renderModal(); } },
+  'combo-pick'(el, ev){
+    ev.stopPropagation();
+    const name = el.dataset.comboPick;
+    const wrap = el.closest('.combo-wrap');
+    const input = wrap.querySelector(`[data-combo="${name}"]`);
+    input.value = el.textContent;
+    closeAllCombos();
+    if(name === 'make'){
+      const form = input.closest('#car-form');
+      const modelInput = form && form.querySelector('[data-combo="model"]');
+      if(modelInput) modelInput.value = '';
+    }
   },
   async 'submit-car'(el){
     const form = document.getElementById('car-form');
@@ -612,11 +657,16 @@ const ACTIONS = {
 };
 
 document.addEventListener('click', e => {
+  if(!e.target.closest('.combo-wrap')) closeAllCombos();
   const el = e.target.closest('[data-action]'); if(!el) return;
   const fn = ACTIONS[el.dataset.action]; if(fn) fn(el, e);
 });
 document.addEventListener('input', e => {
-  if(e.target.id === 'search-input'){ S.search = e.target.value; render(); }
+  if(e.target.id === 'search-input'){ S.search = e.target.value; render(); return; }
+  if(e.target.dataset && e.target.dataset.combo) renderComboList(e.target);
+});
+document.addEventListener('focusin', e => {
+  if(e.target.dataset && e.target.dataset.combo) renderComboList(e.target);
 });
 
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
