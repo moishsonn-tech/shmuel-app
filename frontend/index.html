@@ -240,6 +240,12 @@ function todayStr(){ const d=new Date(); return d.getFullYear()+'-'+String(d.get
 function daysBetween(a,b){ if(!a) return 0; const d = (new Date(b||todayStr()) - new Date(a))/86400000; return Math.max(0, Math.round(d)); }
 function daysOnLot(car){ return daysBetween(car.purchaseDate, car.status==='sold' ? car.saleDate : todayStr()); }
 
+// ── Install-to-home-screen ────────────────────────────────────────────────
+function isStandalone(){ return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true; }
+function isIOS(){ return /iphone|ipad|ipod/i.test(navigator.userAgent); }
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstallPrompt = e; });
+
 // ── Make/model reference data (custom searchable combobox, not native <datalist> — ─────
 // iOS Safari's datalist support is unreliable, so this is hand-rolled for real cross-device use)
 const MAKES = {
@@ -402,7 +408,7 @@ const VIEWS = {
     <div class="nav-grid">
       <div class="nav-card" data-action="nav" data-view="inventory">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"></rect><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-        <div class="nc-title">Inventory</div><div class="nc-sub">${st.inStock.length} cars on the lot</div>
+        <div class="nc-title">Inventory</div><div class="nc-sub">${st.inStock.length} car${st.inStock.length===1?'':'s'} on the lot</div>
       </div>
       <div class="nav-card" data-action="nav" data-view="financials">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"></path><path d="M18 17V9M13 17V5M8 17v-4"></path></svg>
@@ -416,6 +422,11 @@ const VIEWS = {
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17.3l-6.16 3.6 1.64-7.03L2 9.24l7.19-.62L12 2l2.81 6.62 7.19.62-5.48 4.63 1.64 7.03z"></path></svg>
         <div class="nc-title">Shortlist</div><div class="nc-sub">Watching a few cars</div>
       </div>
+      ${isStandalone() ? '' : `
+      <div class="nav-card" data-action="install-app">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"></rect><path d="M12 18h.01"></path></svg>
+        <div class="nc-title">Add to phone</div><div class="nc-sub">Use it like an app</div>
+      </div>`}
     </div>`;
   },
 
@@ -582,6 +593,25 @@ function carDetailBody(car){
   </div>`;
 }
 
+function installBody(){
+  const steps = isIOS() ? `
+    <ol style="padding-left:20px;display:flex;flex-direction:column;gap:10px">
+      <li>Tap the <strong>Share</strong> button in Safari (square with an arrow, in the bottom or top toolbar).</li>
+      <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
+      <li>Tap <strong>Add</strong> in the top right.</li>
+    </ol>
+    <p class="muted" style="margin-top:14px;font-size:12px">Must be opened in Safari (not the Chrome or Gmail in-app browser) for this to appear.</p>` : `
+    <ol style="padding-left:20px;display:flex;flex-direction:column;gap:10px">
+      <li>Tap the <strong>⋮</strong> menu (top right of Chrome).</li>
+      <li>Tap <strong>Add to Home screen</strong> or <strong>Install app</strong>.</li>
+      <li>Confirm by tapping <strong>Install</strong> / <strong>Add</strong>.</li>
+    </ol>`;
+  return `
+  <p class="muted" style="margin-bottom:14px">Adds an icon on your home screen so this opens like a real app — full screen, no browser address bar.</p>
+  ${steps}
+  ${deferredInstallPrompt ? `<button class="btn btn-primary btn-block" style="margin-top:16px" data-action="trigger-install">Install now</button>` : ''}`;
+}
+
 function renderModal(){
   const root = document.getElementById('modal-root');
   if(!S.modal){ root.innerHTML=''; return; }
@@ -590,6 +620,7 @@ function renderModal(){
   let html = '';
   if(type==='add') html = modalShell('Add car', carFormBody());
   else if(type==='edit') html = modalShell('Edit car', carFormBody(car));
+  else if(type==='install') html = modalShell('Add to home screen', installBody());
   else if(type==='detail') html = modalShell(`${car.year} ${car.make} ${car.model}`, carDetailBody(car));
   else if(type==='sold') html = modalShell(`Mark sold — ${car.make} ${car.model}`, soldFormBody(car));
   root.innerHTML = html;
@@ -606,6 +637,14 @@ const ACTIONS = {
   'nav'(el){ S.view = el.dataset.view; S.modal=null; render(); },
   'go-search'(){ S.view='search'; S.modal=null; render(); },
   'add-car'(){ S.modal = {type:'add'}; renderModal(); },
+  'install-app'(){ S.modal = {type:'install'}; renderModal(); },
+  async 'trigger-install'(){
+    if(!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    S.modal = null; renderModal();
+  },
   'open-car'(el){ S.modal = {type:'detail', id:el.dataset.id}; renderModal(); },
   'edit-car'(el){ S.modal = {type:'edit', id:el.dataset.id}; renderModal(); },
   'open-sold-form'(el){ S.modal = {type:'sold', id:el.dataset.id}; renderModal(); },
