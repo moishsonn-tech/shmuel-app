@@ -37,6 +37,10 @@ body{font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,s
   color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background .18s}
 .icon-btn:hover{background:rgba(255,255,255,.18)}
 .icon-btn.active{background:var(--accent)}
+.add-vehicle-btn{width:auto;padding:0 14px;gap:7px;border-color:transparent;font-size:13px;font-weight:800;
+  text-transform:uppercase;letter-spacing:.3px}
+.add-vehicle-btn span{white-space:nowrap}
+@media(max-width:380px){.add-vehicle-btn span{display:none}.add-vehicle-btn{width:40px;padding:0}}
 
 .main{padding:16px;max-width:1100px;margin:0 auto}
 
@@ -83,6 +87,17 @@ label.f-label{font-size:11px;font-weight:800;color:var(--ink-3);text-transform:u
 .combo-option:last-child{border-bottom:none}
 .combo-option:hover,.combo-option:active{background:var(--bg)}
 
+/* photo grid — always wraps, never scrolls sideways */
+.photo-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.photo-tile{position:relative;aspect-ratio:1;border-radius:var(--radius-sm);overflow:hidden;border:1.5px solid var(--line);background:var(--bg)}
+.photo-tile img{width:100%;height:100%;object-fit:cover;display:block;cursor:pointer}
+.photo-remove{position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:50%;background:rgba(0,0,0,.65);
+  color:#fff;border:none;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.photo-add-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  color:var(--ink-3);cursor:pointer;font-size:10px;font-weight:700;text-transform:uppercase;text-align:center}
+.photo-add-tile:hover{border-color:var(--accent);color:var(--accent)}
+.photo-view{width:100%;border-radius:var(--radius-sm);display:block}
+
 /* stat grid */
 .stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:16px}
 .stat-tile{background:var(--surface);border-radius:var(--radius);border:1.5px solid var(--line);
@@ -105,6 +120,7 @@ label.f-label{font-size:11px;font-weight:800;color:var(--ink-3);text-transform:u
 .car-row{display:flex;align-items:center;gap:12px;padding:14px;border:1.5px solid var(--line);
   border-radius:var(--radius-sm);margin-bottom:8px;background:#fff;cursor:pointer;transition:border-color .18s;min-height:44px}
 .car-row:hover{border-color:var(--accent)}
+.car-thumb{width:44px;height:44px;border-radius:var(--radius-sm);object-fit:cover;flex:none;border:1px solid var(--line)}
 .car-main{flex:1;min-width:0}
 .car-title{font-weight:700;font-size:14.5px}
 .car-sub{font-size:12px;color:var(--ink-3);margin-top:2px}
@@ -178,8 +194,9 @@ label.f-label{font-size:11px;font-weight:800;color:var(--ink-3);text-transform:u
     <button class="icon-btn" data-action="go-search" title="Search">
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4.3-4.3"></path></svg>
     </button>
-    <button class="icon-btn btn-primary" style="background:var(--accent)" data-action="add-car" title="Add car">
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+    <button class="icon-btn add-vehicle-btn" style="background:var(--accent)" data-action="add-car" title="Add vehicle">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+      <span>Add vehicle</span>
     </button>
   </div>
 </header>
@@ -229,7 +246,7 @@ const db = getFirestore(fbApp);
 const carsCol = collection(db, "cars");
 
 // ── State: one global object is the single source of truth ──────────────────
-const S = { view:'dashboard', cars:[], loaded:false, search:'', modal:null };
+const S = { view:'dashboard', cars:[], loaded:false, search:'', modal:null, formPhotos:[] };
 
 // ── Helpers ───────────────────────────────────────────────────────────────
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>(
@@ -240,6 +257,27 @@ function todayStr(){ const d=new Date(); return d.getFullYear()+'-'+String(d.get
 function daysBetween(a,b){ if(!a) return 0; const d = (new Date(b||todayStr()) - new Date(a))/86400000; return Math.max(0, Math.round(d)); }
 function daysOnLot(car){ return daysBetween(car.purchaseDate, car.status==='sold' ? car.saleDate : todayStr()); }
 function carLabel(c){ const s = [c.year, c.make, c.model].filter(Boolean).join(' '); return s || 'Unlisted car'; }
+
+// ── Photos: compressed + stored as base64 directly on the car doc (no Firebase Storage/
+// billing needed at this scale — see README). Capped at MAX_PHOTOS, resized client-side.
+const MAX_PHOTOS = 3;
+function compressImage(file, maxDim, quality){
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const reader = new FileReader();
+    reader.onerror = reject;
+    reader.onload = () => { img.onerror = reject; img.onload = () => {
+      let {width:w, height:h} = img;
+      if(w > h && w > maxDim){ h = Math.round(h * maxDim / w); w = maxDim; }
+      else if(h > maxDim){ w = Math.round(w * maxDim / h); h = maxDim; }
+      const canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h;
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      resolve(canvas.toDataURL('image/jpeg', quality));
+    }; img.src = reader.result; };
+    reader.readAsDataURL(file);
+  });
+}
 
 // ── Install-to-home-screen ────────────────────────────────────────────────
 function isStandalone(){ return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true; }
@@ -323,6 +361,27 @@ function renderComboList(inputEl){
 }
 function closeAllCombos(){ document.querySelectorAll('.combo-list.open').forEach(el => el.classList.remove('open')); }
 
+function photoGridHtml(){
+  const tiles = S.formPhotos.map((src, i) => `
+    <div class="photo-tile">
+      <img src="${src}" data-action="view-photo" data-idx="${i}">
+      <button class="photo-remove" data-action="remove-photo" data-idx="${i}" title="Remove">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"></path></svg>
+      </button>
+    </div>`).join('');
+  const addTile = S.formPhotos.length < MAX_PHOTOS ? `
+    <label class="photo-tile photo-add-tile">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><path d="M21 15l-5-5L5 21"></path></svg>
+      Add photo
+      <input type="file" accept="image/*" capture="environment" data-photo-input style="display:none">
+    </label>` : '';
+  return tiles + addTile;
+}
+function renderPhotoGrid(){
+  const el = document.querySelector('[data-photo-grid]');
+  if(el) el.innerHTML = photoGridHtml();
+}
+
 // ── Firestore live sync ──────────────────────────────────────────────────
 onSnapshot(query(carsCol, orderBy('createdAt','desc')), snap => {
   S.cars = snap.docs.map(d => Object.assign({id:d.id}, d.data()));
@@ -365,6 +424,7 @@ function carRow(c){
   const hot = c.status!=='sold' && dol > 60;
   return `
   <div class="car-row" data-action="open-car" data-id="${c.id}">
+    ${c.photos && c.photos[0] ? `<img class="car-thumb" src="${c.photos[0]}">` : ''}
     <button class="star-btn ${c.shortlisted?'on':''}" data-action="toggle-star" data-id="${c.id}" data-cur="${c.shortlisted?1:0}" title="Shortlist">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="${c.shortlisted?'currentColor':'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17.3l-6.16 3.6 1.64-7.03L2 9.24l7.19-.62L12 2l2.81 6.62 7.19.62-5.48 4.63 1.64 7.03z"></path></svg>
     </button>
@@ -543,6 +603,9 @@ function carFormBody(car){
     </div>
     <div class="field"><label class="f-label">Location</label><input class="inp" name="lotLocation" value="${esc(c.lotLocation||'')}" placeholder="e.g. Row A-3, back lot" autocomplete="off"></div>
     <div class="field"><label class="f-label">Notes</label><input class="inp" name="notes" value="${esc(c.notes||'')}" autocomplete="off"></div>
+    <div class="field"><label class="f-label">Photos (up to ${MAX_PHOTOS})</label>
+      <div class="photo-grid" data-photo-grid>${photoGridHtml()}</div>
+    </div>
     <button class="btn btn-primary btn-block" data-action="submit-car" data-id="${c.id||''}">${c.id?'Save changes':'Add car'}</button>
   </div>`;
 }
@@ -574,6 +637,7 @@ function carDetailBody(car){
     <div class="stat-label">${car.status==='sold'?'Days it sat before selling':'Days on lot'}</div>
     <div class="stat-value">${dol}</div>
   </div>
+  ${car.photos && car.photos.length ? `<div class="photo-grid">${car.photos.map(src=>`<div class="photo-tile"><img src="${src}" data-action="view-photo"></div>`).join('')}</div>` : ''}
   <div class="field-row"><div class="field"><div class="f-label">Mileage</div>${fmtNum(car.mileage)} mi</div>
     <div class="field"><div class="f-label">VIN (last 4)</div>${esc(car.vinLast4||'—')}</div></div>
   <div class="field-row"><div class="field"><div class="f-label">Purchase price</div>${fmtMoney(car.purchasePrice)}</div>
@@ -628,6 +692,7 @@ function renderModal(){
   else if(type==='install') html = modalShell('Add to home screen', installBody());
   else if(type==='detail') html = modalShell(carLabel(car), carDetailBody(car));
   else if(type==='sold') html = modalShell(`Mark sold — ${carLabel(car)}`, soldFormBody(car));
+  else if(type==='photo') html = modalShell('Photo', `<img class="photo-view" src="${esc(S.modal.src)}">`);
   root.innerHTML = html;
 }
 
@@ -641,7 +706,7 @@ function formData(el){
 const ACTIONS = {
   'nav'(el){ S.view = el.dataset.view; S.modal=null; render(); },
   'go-search'(){ S.view='search'; S.modal=null; render(); },
-  'add-car'(){ S.modal = {type:'add'}; renderModal(); },
+  'add-car'(){ S.formPhotos = []; S.modal = {type:'add'}; renderModal(); },
   'install-app'(){ S.modal = {type:'install'}; renderModal(); },
   async 'trigger-install'(){
     if(!deferredInstallPrompt) return;
@@ -651,10 +716,30 @@ const ACTIONS = {
     S.modal = null; renderModal();
   },
   'open-car'(el){ S.modal = {type:'detail', id:el.dataset.id}; renderModal(); },
-  'edit-car'(el){ S.modal = {type:'edit', id:el.dataset.id}; renderModal(); },
+  'edit-car'(el){
+    const car = S.cars.find(c=>c.id===el.dataset.id);
+    S.formPhotos = (car && car.photos) ? car.photos.slice() : [];
+    S.modal = {type:'edit', id:el.dataset.id}; renderModal();
+  },
   'open-sold-form'(el){ S.modal = {type:'sold', id:el.dataset.id}; renderModal(); },
-  'close-modal'(){ S.modal=null; renderModal(); },
-  'backdrop-close'(el, ev){ if(ev.target === el){ S.modal=null; renderModal(); } },
+  'close-modal'(){ S.modal=null; S.formPhotos=[]; renderModal(); },
+  'backdrop-close'(el, ev){ if(ev.target === el){ S.modal=null; S.formPhotos=[]; renderModal(); } },
+  async 'photo-input-change'(el){
+    const file = el.files && el.files[0];
+    el.value = '';
+    if(!file || S.formPhotos.length >= MAX_PHOTOS) return;
+    try{
+      const dataUrl = await compressImage(file, 800, 0.55);
+      S.formPhotos.push(dataUrl);
+      renderPhotoGrid();
+    }catch(e){ alert('Could not process that photo: '+e.message); }
+  },
+  'remove-photo'(el, ev){
+    ev.stopPropagation();
+    S.formPhotos.splice(Number(el.dataset.idx), 1);
+    renderPhotoGrid();
+  },
+  'view-photo'(el){ S.modal = {type:'photo', src: el.src}; renderModal(); },
   'combo-pick'(el, ev){
     ev.stopPropagation();
     const name = el.dataset.comboPick;
@@ -671,8 +756,9 @@ const ACTIONS = {
   async 'submit-car'(el){
     const form = document.getElementById('car-form');
     const data = formData(form);
+    data.photos = S.formPhotos.slice();
     if(!el.dataset.id) data.status = 'in_stock';
-    try{ await saveCar(data, el.dataset.id||null); S.modal=null; renderModal(); }
+    try{ await saveCar(data, el.dataset.id||null); S.modal=null; S.formPhotos=[]; renderModal(); }
     catch(e){ alert('Could not save: '+e.message); }
   },
   async 'submit-sold'(el){
@@ -708,6 +794,9 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('focusin', e => {
   if(e.target.dataset && e.target.dataset.combo) renderComboList(e.target);
+});
+document.addEventListener('change', e => {
+  if(e.target.matches('[data-photo-input]')) ACTIONS['photo-input-change'](e.target);
 });
 
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
