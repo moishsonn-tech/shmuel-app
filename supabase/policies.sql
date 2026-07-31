@@ -25,11 +25,24 @@ alter table allowed_emails enable row level security;
 grant usage on schema public to authenticated;
 grant select, insert, delete on allowed_emails to authenticated;
 
+-- A policy that queries the SAME table it protects causes "infinite recursion detected in
+-- policy" — Postgres re-applies the policy to the inner SELECT too. Wrap the lookup in a
+-- SECURITY DEFINER function instead; it runs with the function owner's privileges, bypassing
+-- RLS for its own internal query, which breaks the recursion.
+create or replace function is_allowed_email(check_email text)
+returns boolean
+language sql
+security definer
+set search_path = public
+as $$
+  select exists(select 1 from allowed_emails where lower(email) = lower(check_email));
+$$;
+
 drop policy if exists "allowed_emails_self" on allowed_emails;
 create policy "allowed_emails_self" on allowed_emails
   for all
-  using (lower(auth.jwt()->>'email') in (select lower(email) from allowed_emails))
-  with check (lower(auth.jwt()->>'email') in (select lower(email) from allowed_emails));
+  using (is_allowed_email(auth.jwt()->>'email'))
+  with check (is_allowed_email(auth.jwt()->>'email'));
 
 -- Bootstrap the first allowed user (run once — replace with the real first admin's email):
 -- insert into allowed_emails (email, added_by) values ('someone@example.com', 'bootstrap')
@@ -40,5 +53,5 @@ drop policy if exists "cars_open" on cars;
 drop policy if exists "cars_allowed_users" on cars;
 create policy "cars_allowed_users" on cars
   for all
-  using (lower(auth.jwt()->>'email') in (select lower(email) from allowed_emails))
-  with check (lower(auth.jwt()->>'email') in (select lower(email) from allowed_emails));
+  using (is_allowed_email(auth.jwt()->>'email'))
+  with check (is_allowed_email(auth.jwt()->>'email'));
