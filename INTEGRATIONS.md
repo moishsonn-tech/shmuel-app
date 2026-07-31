@@ -56,9 +56,17 @@ machine that isn't port-blocked (e.g. a local Windows box).
   email **allowlist** (plus an admin flag for privileged routes). This is the real boundary.
 - **✓ proven anti-pattern — client-side PIN gates are theater.** Fine as a convenience screen,
   never as authorization.
+- **✓ proven — Supabase Auth passkeys (beta, native since May 2026):** the fast path to real
+  WebAuthn/passkey login with **zero custom backend** — Supabase's own hosted Auth runs the
+  Options/Ceremony/Verify steps of the WebAuthn flow itself (Authentication → Providers → Web
+  Authn), unlike Firebase Auth which has no native passkey provider. Only makes sense when the app
+  is already on Supabase for data (§5) — it's an argument FOR choosing Supabase, not a bolt-on.
+  Flag the beta status (API may change without notice) when shipping it.
 - Alternatives: magic email links (needs sending infra from §1); Firebase Auth (more providers,
-  more surface); passkeys/WebAuthn (best UX+security, more implementation work). For internal
-  tools, Google ID token + allowlist wins on effort-to-security ratio.
+  more surface); passkeys/WebAuthn via a custom relying-party server (best UX+security when NOT
+  on Supabase, but needs its own backend to verify signatures — more implementation work). For
+  internal tools on Firestore, Google ID token + allowlist wins on effort-to-security ratio; for
+  internal tools on Supabase, Supabase Auth passkeys wins on effort-to-security ratio.
 
 ## 5. Data & storage
 - **✓ proven — Firestore via REST** from the client with a public Web API key — security lives in

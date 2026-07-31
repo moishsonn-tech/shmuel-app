@@ -1,4 +1,4 @@
-# ENS Auto Group — Inventory
+# ENS Auto Group
 
 Phone-friendly inventory, financials, and search tool for ENS Auto Group (buy → lot → sell to
 individuals / auction / junk).

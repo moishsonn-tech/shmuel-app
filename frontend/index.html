@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>ENS Auto Group — Inventory</title>
+<title>ENS Auto Group</title>
 <link rel="manifest" href="manifest.json">
 <style>
 /* ── Design tokens: corporate/professional SaaS — soft depth, hairline borders ──── */
@@ -31,7 +31,6 @@ body{font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,s
 .logo{display:flex;align-items:center;gap:10px;color:#fff}
 .logo svg{flex:none}
 .logo-name{font-size:17px;font-weight:800;letter-spacing:-.2px}
-.logo-sub{font-size:10px;color:#c7c9c5;font-weight:600;letter-spacing:.5px;text-transform:uppercase}
 .header-actions{display:flex;gap:8px}
 .icon-btn{width:38px;height:38px;border-radius:var(--radius-sm);background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.14);
   color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background .18s}
@@ -192,18 +191,70 @@ label.f-label{font-size:11px;font-weight:700;color:var(--ink-3);text-transform:u
 
 .warn-banner{background:#fdeee7;border:1px solid #f4c6ab;color:#9a4a1f;border-radius:var(--radius-sm);
   padding:10px 14px;font-size:12px;margin-bottom:14px;display:flex;gap:8px;align-items:flex-start}
+
+/* ── Opener: one-time intro splash — car turns, drives into the distance, fades ──────── */
+.opener{position:fixed;inset:0;z-index:1000;background:var(--asphalt);display:flex;
+  align-items:center;justify-content:center;flex-direction:column;cursor:pointer;
+  animation:opener-lift .8s cubic-bezier(.76,0,.24,1) 2.9s forwards}
+.opener-car{width:min(46vw,220px)}
+.opener-car svg{width:100%;height:auto;display:block;
+  animation:opener-car-turn .6s ease-out forwards, opener-car-drive 1.9s .6s cubic-bezier(.5,0,.85,1) forwards}
+.opener-word{margin-top:22px;opacity:0;
+  animation:opener-word-in .5s ease-out 1.7s forwards, opener-word-out .4s ease-in 2.7s forwards}
+.opener-word img{width:64px;height:64px;border-radius:15px;display:block;margin:0 auto 10px}
+.opener-word div{color:#e7e5e0;font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase}
+@keyframes opener-car-turn{
+  0%{transform:rotate(-8deg) scale(.96)}
+  60%{transform:rotate(0deg) scale(1.03)}
+  100%{transform:rotate(0deg) scale(1)}
+}
+@keyframes opener-car-drive{
+  0%{transform:translate(0,0) scale(1);opacity:1}
+  70%{opacity:1}
+  100%{transform:translate(60vw,-6vh) scale(.12);opacity:0}
+}
+@keyframes opener-word-in{ to{opacity:1;transform:translateY(0)} from{opacity:0;transform:translateY(8px)} }
+@keyframes opener-word-out{ to{opacity:0} }
+@keyframes opener-lift{ to{transform:translateY(-100%)} }
+@media (prefers-reduced-motion: reduce){
+  .opener{display:none}
+}
 </style>
 </head>
 <body>
+<div class="opener" id="opener">
+  <div class="opener-car">
+    <svg viewBox="0 0 200 90" fill="none">
+      <path d="M10,60 L10,50 Q10,42 20,40 L55,40 Q70,20 100,20 Q130,20 145,40 L180,40 Q190,42 190,50 L190,60 Z" fill="#c41230"/>
+      <rect x="78" y="26" width="20" height="12" rx="2" fill="#1c1f22"/>
+      <rect x="102" y="26" width="20" height="12" rx="2" fill="#1c1f22"/>
+      <circle cx="45" cy="60" r="14" fill="#1c1f22"/>
+      <circle cx="155" cy="60" r="14" fill="#1c1f22"/>
+    </svg>
+  </div>
+  <div class="opener-word">
+    <img src="icon.svg" alt="">
+    <div>ENS Auto Group</div>
+  </div>
+</div>
+<script>
+(function(){
+  var opener = document.getElementById('opener');
+  var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var seen = sessionStorage.getItem('opener-seen');
+  if(reduceMotion || seen){ opener.remove(); return; }
+  sessionStorage.setItem('opener-seen', '1');
+  function dismiss(){ opener.remove(); }
+  opener.addEventListener('click', dismiss);
+  document.addEventListener('keydown', function once(e){ dismiss(); document.removeEventListener('keydown', once); });
+  opener.addEventListener('animationend', function(e){ if(e.animationName === 'opener-lift') dismiss(); });
+  setTimeout(dismiss, 4000);
+})();
+</script>
 <header class="app-header">
   <div class="logo">
-    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M5 17h-2v-6l2-5h9l4 5h1a2 2 0 0 1 2 2v4h-2"></path>
-      <circle cx="7" cy="17" r="2"></circle>
-      <circle cx="17" cy="17" r="2"></circle>
-      <path d="M9 17h6"></path>
-    </svg>
-    <div><div class="logo-name">ENS Auto Group</div><div class="logo-sub">Inventory</div></div>
+    <img src="icon.svg" width="34" height="34" alt="ENS Auto Group" style="border-radius:9px">
+    <div class="logo-name">ENS Auto Group</div>
   </div>
   <div class="header-actions">
     <button class="icon-btn" data-action="go-search" title="Search">
