@@ -24,7 +24,8 @@ Shmuel's car-lot inventory/financials tool for ENS Auto Group. **Frontend-only, 
   financial data. That's the accepted interim state; swap in the locked-down policy (pre-written
   as a comment block at the bottom of `supabase/policies.sql`) once passkey login works.
 
-Deploy = `git push` to `main`; Cloudflare Pages serves `frontend/` straight from the repo. No
+Deploy = `git push` to `main`; Cloudflare (Workers static assets, configured via `wrangler.toml`)
+serves `frontend/` straight from the repo, live at https://ensautogroup.samshe371.workers.dev. No
 SFTP, no server, nothing to hot-patch.
 
 Wiring in any third-party capability (email, payments, maps, browser automation, scheduled jobs,

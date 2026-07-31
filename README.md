@@ -15,22 +15,17 @@ Data model: a single Supabase Postgres table `cars`, one row per car for its who
 "sold" list; they're just filtered views of the same record.
 
 ## Setup status
-**Migrating from Firebase/Firestore + GitHub Pages to Supabase + Cloudflare Pages** (passkey login
-is the reason — see CLAUDE.md's Auth note). To finish wiring it up:
-1. Create a Supabase project (supabase.com) → SQL Editor → run `supabase/schema.sql`, then
-   `supabase/policies.sql`.
-2. Project Settings → API → copy the Project URL and anon public key into the
-   `SUPABASE_URL` / `SUPABASE_ANON_KEY` constants near the top of `frontend/index.html`'s
-   `<script type="module">` block (these are public, not secrets — the real security boundary is
-   the RLS policy in `supabase/policies.sql`).
-3. Run `scripts/migrate-firestore-to-supabase.js` once to copy over the existing car records (see
-   that file's header comment for setup steps).
-4. Connect a Cloudflare Pages project to this GitHub repo (`ensautogroup/ensautogroup`), build
-   command none, output directory `frontend/`. Point the `ensautogroup.com` domain at it once
-   verified.
+**Migrated from Firebase/Firestore + GitHub Pages to Supabase + Cloudflare** (passkey login is the
+reason — see CLAUDE.md's Auth note). Live at https://ensautogroup.samshe371.workers.dev (custom
+domain `ensautogroup.com` not wired up yet). Deploy = `git push` to `main` — Cloudflare's GitHub
+integration auto-builds via `wrangler.toml` (static assets served from `frontend/`).
 
-If this ever needs to move to a different Supabase project: create it, re-run `schema.sql` +
-`policies.sql`, and copy the new Project URL/anon key into `frontend/index.html`.
+If this ever needs to move to a different Supabase project: create it, run `supabase/schema.sql`
+then `supabase/policies.sql` in its SQL editor, and copy the new Project URL/anon key into the
+`SUPABASE_URL`/`SUPABASE_ANON_KEY` constants near the top of `frontend/index.html`'s
+`<script type="module">` block (these are public, not secrets — the real security boundary is the
+RLS policy in `supabase/policies.sql`). `scripts/migrate-firestore-to-supabase.js` was the one-off
+script used to copy over the original Firestore data; keep it around only as a reference.
 
 ## ⚠️ No login screen yet — read before putting in real data
 There's currently no sign-in gate. Anyone who has the Pages URL can read and write every car
