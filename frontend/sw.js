@@ -1,4 +1,4 @@
-const CACHE = 'bye-bye-auto-v2';
+const CACHE = 'ens-auto-group-v1';
 const SHELL = ['./', './index.html', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', e => {
@@ -15,7 +15,7 @@ self.addEventListener('activate', e => {
 
 // The app shell (HTML/JS) changes as this app is developed further — network-first with a
 // cache fallback so a deploy is never silently masked by a stale cache. Only truly static
-// assets (icon) are cache-first. Firestore/Firebase CDN calls pass straight through.
+// assets (icon) are cache-first. Supabase API/CDN calls pass straight through.
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (url.origin !== location.origin) return;

@@ -1,6 +1,6 @@
-# Bye Bye Auto — Inventory
+# ENS Auto Group — Inventory
 
-Phone-friendly inventory, financials, and search tool for Bye Bye Auto (buy → lot → sell to
+Phone-friendly inventory, financials, and search tool for ENS Auto Group (buy → lot → sell to
 individuals / auction / junk).
 
 ## What's built
@@ -10,28 +10,35 @@ individuals / auction / junk).
 - **Search** — find any car by make/model across current + sold inventory.
 - **Shortlist** — star cars from Inventory to watch them on their own page.
 
-Data model: a single Firestore collection `cars`, one doc per car for its whole lifecycle
+Data model: a single Supabase Postgres table `cars`, one row per car for its whole lifecycle
 (`status: 'in_stock' | 'sold'`) — so nothing gets duplicated between an "inventory" list and a
 "sold" list; they're just filtered views of the same record.
 
 ## Setup status
-Firebase project `bye-bye-auto` is already created and wired into `frontend/index.html` — the
-`firebaseConfig` is filled in with real values (these are public, not secrets; the real security
-boundary is `firestore.rules`, published and live). GitHub Pages is live at
-https://moishsonn-tech.github.io/shmuel-app/. Nothing left to configure — Add Car should just work.
+**Migrating from Firebase/Firestore + GitHub Pages to Supabase + Cloudflare Pages** (passkey login
+is the reason — see CLAUDE.md's Auth note). To finish wiring it up:
+1. Create a Supabase project (supabase.com) → SQL Editor → run `supabase/schema.sql`, then
+   `supabase/policies.sql`.
+2. Project Settings → API → copy the Project URL and anon public key into the
+   `SUPABASE_URL` / `SUPABASE_ANON_KEY` constants near the top of `frontend/index.html`'s
+   `<script type="module">` block (these are public, not secrets — the real security boundary is
+   the RLS policy in `supabase/policies.sql`).
+3. Run `scripts/migrate-firestore-to-supabase.js` once to copy over the existing car records (see
+   that file's header comment for setup steps).
+4. Connect a Cloudflare Pages project to this GitHub repo (`ensautogroup/ensautogroup`), build
+   command none, output directory `frontend/`. Point the `ensautogroup.com` domain at it once
+   verified.
 
-If this ever needs to move to a different Firebase project: console.firebase.google.com → Build →
-Firestore Database → Create database → paste `firestore.rules` into the Rules tab → Publish →
-Project settings → Your apps → Add app (Web) → copy the new `firebaseConfig` into
-`frontend/index.html`.
+If this ever needs to move to a different Supabase project: create it, re-run `schema.sql` +
+`policies.sql`, and copy the new Project URL/anon key into `frontend/index.html`.
 
 ## ⚠️ No login screen yet — read before putting in real data
 There's currently no sign-in gate. Anyone who has the Pages URL can read and write every car
-record, including seller/buyer contact info and prices — the Firestore rules are wide open on
-purpose (see `firestore.rules`). That's fine while the link is private and unlisted. Before
-sharing the URL more broadly, ask for the Google sign-in gate to be added — it's a short addition
-(Google Identity Services + an email allowlist in the rules file), documented in
-`INTEGRATIONS.md` §4 and pre-written as a comment block at the bottom of `firestore.rules`.
+record, including seller/buyer contact info and prices — the RLS policy is wide open on purpose
+(see `supabase/policies.sql`). That's fine while the link is private and unlisted. Before sharing
+the URL more broadly, the passkey login (Supabase Auth's native WebAuthn support) needs to be
+wired up and the locked-down RLS policy (pre-written as a comment block at the bottom of
+`supabase/policies.sql`) swapped in.
 
 ## Adding features later
 Read `INTEGRATIONS.md` before wiring in anything new (photos/file storage, email alerts, SMS,

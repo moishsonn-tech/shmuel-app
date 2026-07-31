@@ -1,0 +1,9 @@
+{
+  "name": "ens-auto-group-scripts",
+  "private": true,
+  "description": "One-off local scripts, not part of the deployed app.",
+  "dependencies": {
+    "firebase-admin": "^12.0.0",
+    "@supabase/supabase-js": "^2.0.0"
+  }
+}

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Bye Bye Auto — Inventory</title>
+<title>ENS Auto Group — Inventory</title>
 <link rel="manifest" href="manifest.json">
 <style>
 /* ── Design tokens: corporate/professional SaaS — soft depth, hairline borders ──── */
@@ -203,7 +203,7 @@ label.f-label{font-size:11px;font-weight:700;color:var(--ink-3);text-transform:u
       <circle cx="17" cy="17" r="2"></circle>
       <path d="M9 17h6"></path>
     </svg>
-    <div><div class="logo-name">Bye Bye Auto</div><div class="logo-sub">Inventory</div></div>
+    <div><div class="logo-name">ENS Auto Group</div><div class="logo-sub">Inventory</div></div>
   </div>
   <div class="header-actions">
     <button class="icon-btn" data-action="go-search" title="Search">
@@ -258,26 +258,42 @@ label.f-label{font-size:11px;font-weight:700;color:var(--ink-3);text-transform:u
 </nav>
 
 <script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
-import {
-  getFirestore, collection, doc, addDoc, updateDoc, deleteDoc,
-  onSnapshot, query, orderBy, serverTimestamp
-} from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-// ── Firebase config (PUBLIC values — not secrets; security lives in Firestore rules) ──
-// Create a free project at console.firebase.google.com → Build → Firestore →
-// Create database → copy the web config from Project Settings into here.
-const firebaseConfig = {
-  apiKey: "AIzaSyCuYpZBCR4fOQkAlUsAbmzDF2Oce0oAbMc",
-  authDomain: "bye-bye-auto.firebaseapp.com",
-  projectId: "bye-bye-auto",
-  storageBucket: "bye-bye-auto.firebasestorage.app",
-  messagingSenderId: "645179858007",
-  appId: "1:645179858007:web:9479fa27af53f2aafad712"
+// ── Supabase config (PUBLIC values — not secrets; security lives in Row Level Security
+// policies, see supabase/policies.sql) ── Create a free project at supabase.com → run
+// supabase/schema.sql then supabase/policies.sql in the SQL editor → Project Settings →
+// API → copy the Project URL and anon public key into here.
+const SUPABASE_URL = "YOUR_SUPABASE_PROJECT_URL";
+const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const CARS_TABLE = "cars";
+
+// ── Row <-> app-state field mapping (Postgres uses snake_case; the rest of this file keeps
+// the original camelCase car-object shape so the render/ACTIONS code below is unchanged) ──
+const CAR_FIELD_MAP = {
+  make:'make', model:'model', year:'year', mileage:'mileage', vin:'vin', vinLast4:'vin_last4',
+  purchasePrice:'purchase_price', purchaseDate:'purchase_date', sellerName:'seller_name',
+  sellerContact:'seller_contact', lotLocation:'lot_location', notes:'notes', photos:'photos',
+  status:'status', shortlisted:'shortlisted', salePrice:'sale_price', saleDate:'sale_date',
+  saleType:'sale_type', buyerName:'buyer_name', buyerContact:'buyer_contact'
 };
-const fbApp = initializeApp(firebaseConfig);
-const db = getFirestore(fbApp);
-const carsCol = collection(db, "cars");
+function rowToCar(r){
+  return {
+    id:r.id, make:r.make, model:r.model, year:r.year, mileage:r.mileage,
+    vin:r.vin, vinLast4:r.vin_last4, purchasePrice:r.purchase_price, purchaseDate:r.purchase_date,
+    sellerName:r.seller_name, sellerContact:r.seller_contact, lotLocation:r.lot_location, notes:r.notes,
+    photos:r.photos||[], status:r.status, shortlisted:r.shortlisted,
+    salePrice:r.sale_price, saleDate:r.sale_date, saleType:r.sale_type,
+    buyerName:r.buyer_name, buyerContact:r.buyer_contact,
+    createdAt:r.created_at, updatedAt:r.updated_at
+  };
+}
+function carToRow(data){
+  const row = {};
+  Object.keys(data).forEach(k => { if(CAR_FIELD_MAP[k] && data[k]!==undefined) row[CAR_FIELD_MAP[k]] = data[k]; });
+  return row;
+}
 
 // ── State: one global object is the single source of truth ──────────────────
 const S = { view:'dashboard', cars:[], loaded:false, search:'', modal:null, formPhotos:[] };
@@ -292,8 +308,8 @@ function daysBetween(a,b){ if(!a) return 0; const d = (new Date(b||todayStr()) -
 function daysOnLot(car){ return daysBetween(car.purchaseDate, car.status==='sold' ? car.saleDate : todayStr()); }
 function carLabel(c){ const s = [c.year, c.make, c.model].filter(Boolean).join(' '); return s || 'Unlisted car'; }
 
-// ── Photos: compressed + stored as base64 directly on the car doc (no Firebase Storage/
-// billing needed at this scale — see README). Capped at MAX_PHOTOS, resized client-side.
+// ── Photos: compressed + stored as base64 directly on the car row (no Supabase Storage
+// bucket needed at this scale — see README). Capped at MAX_PHOTOS, resized client-side.
 const MAX_PHOTOS = 3;
 function compressImage(file, maxDim, quality){
   return new Promise((resolve, reject) => {
@@ -416,26 +432,40 @@ function renderPhotoGrid(){
   if(el) el.innerHTML = photoGridHtml();
 }
 
-// ── Firestore live sync ──────────────────────────────────────────────────
-onSnapshot(query(carsCol, orderBy('createdAt','desc')), snap => {
-  S.cars = snap.docs.map(d => Object.assign({id:d.id}, d.data()));
+// ── Supabase live sync (Realtime subscription + refetch, mirrors the old onSnapshot behavior:
+// any change re-pulls the full ordered list rather than hand-merging diffs) ─────────────────
+async function loadCars(){
+  const { data, error } = await sb.from(CARS_TABLE).select('*').order('created_at', {ascending:false});
+  if(error){ S.loadError = error.message; } else { S.cars = data.map(rowToCar); S.loadError = null; }
   S.loaded = true;
   render();
-}, err => {
-  S.loadError = err.message;
-  S.loaded = true;
-  render();
-});
+}
+loadCars();
+sb.channel('cars-changes')
+  .on('postgres_changes', {event:'*', schema:'public', table:CARS_TABLE}, loadCars)
+  .subscribe();
 
 async function saveCar(data, id){
-  const payload = Object.assign({}, data, { updatedAt: serverTimestamp() });
-  if(id){ await updateDoc(doc(db,'cars',id), payload); }
-  else { payload.createdAt = serverTimestamp(); await addDoc(carsCol, payload); }
+  const payload = carToRow(data);
+  if(id){ const {error} = await sb.from(CARS_TABLE).update(payload).eq('id', id); if(error) throw error; }
+  else { const {error} = await sb.from(CARS_TABLE).insert(payload); if(error) throw error; }
 }
-async function markSold(id, saleData){ await updateDoc(doc(db,'cars',id), Object.assign({status:'sold'}, saleData, {updatedAt:serverTimestamp()})); }
-async function relist(id){ await updateDoc(doc(db,'cars',id), {status:'in_stock', saleType:null, salePrice:null, saleDate:null, buyerName:null, buyerContact:null, updatedAt:serverTimestamp()}); }
-async function toggleShortlist(id, cur){ await updateDoc(doc(db,'cars',id), {shortlisted: !cur, updatedAt:serverTimestamp()}); }
-async function removeCar(id){ await deleteDoc(doc(db,'cars',id)); }
+async function markSold(id, saleData){
+  const {error} = await sb.from(CARS_TABLE).update(carToRow(Object.assign({status:'sold'}, saleData))).eq('id', id);
+  if(error) throw error;
+}
+async function relist(id){
+  const {error} = await sb.from(CARS_TABLE).update(carToRow({status:'in_stock', saleType:null, salePrice:null, saleDate:null, buyerName:null, buyerContact:null})).eq('id', id);
+  if(error) throw error;
+}
+async function toggleShortlist(id, cur){
+  const {error} = await sb.from(CARS_TABLE).update({shortlisted: !cur}).eq('id', id);
+  if(error) throw error;
+}
+async function removeCar(id){
+  const {error} = await sb.from(CARS_TABLE).delete().eq('id', id);
+  if(error) throw error;
+}
 
 // ── Derived stats ─────────────────────────────────────────────────────────
 function stats(){
@@ -490,9 +520,9 @@ const VIEWS = {
   dashboard(){
     const st = stats();
     return `
-    ${!S.loaded ? '' : (S.loadError ? `<div class="warn-banner">Couldn't load data: ${esc(S.loadError)}. Check the Firebase config in index.html.</div>` : '')}
+    ${!S.loaded ? '' : (S.loadError ? `<div class="warn-banner">Couldn't load data: ${esc(S.loadError)}. Check the Supabase config in index.html.</div>` : '')}
     <h1>Dashboard</h1>
-    <p class="muted" style="margin:4px 0 16px">Bye Bye Auto — live lot overview</p>
+    <p class="muted" style="margin:4px 0 16px">ENS Auto Group — live lot overview</p>
     <div class="stat-grid">
       <div class="stat-tile"><div class="stat-label">In inventory</div><div class="stat-value accent">${st.inStock.length}</div></div>
       <div class="stat-tile"><div class="stat-label">Invested (on lot)</div><div class="stat-value">${fmtMoney(st.totalInvested)}</div></div>

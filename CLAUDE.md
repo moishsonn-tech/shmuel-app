@@ -6,22 +6,26 @@
 > planning any change.** Replace every `<PLACEHOLDER>` when you adopt this kit.
 
 ## What this is
-Shmuel's car-lot inventory/financials tool for Bye Bye Auto. **Frontend-only, no backend:**
+Shmuel's car-lot inventory/financials tool for ENS Auto Group. **Frontend-only, no custom backend:**
 - **Frontend:** one static `frontend/index.html` — **vanilla JS, no build step, no framework.**
   Global `S` state object; `render()` rebuilds views via `innerHTML`; delegated `data-action`
   handlers; `esc()` on ALL HTML interpolation. PWA (manifest + icon + service worker).
-- **Data:** Firestore, talked to directly from the browser via the Firebase JS SDK (loaded from
-  the `gstatic.com` CDN as an ES module — no npm install, still a no-build single file). Security
-  lives in Firestore rules (`firestore.rules`), not in a server — there is no proxy for this app.
-  See INTEGRATIONS.md §5 for the pattern.
-- **Auth:** intentionally **none for now** (owner's call — see the warning in README.md). The
-  Firestore rules are wide open, meaning anyone with the Pages URL can read/write all inventory
-  and financial data. Revisit before this holds real customer PII at scale or the URL circulates
-  widely — the kit's proven pattern (Google Identity Services + an email allowlist in the rules)
-  is a small addition when that day comes.
+- **Data:** Supabase Postgres, talked to directly from the browser via `@supabase/supabase-js`
+  (loaded from the `esm.sh` CDN as an ES module — no npm install, still a no-build single file).
+  Security lives in Row Level Security policies (`supabase/policies.sql`), not in a server — there
+  is no proxy for this app. Schema lives in `supabase/schema.sql`. The car-object shape stays
+  camelCase throughout the render/state code; `CAR_FIELD_MAP`/`rowToCar`/`carToRow` in
+  `frontend/index.html` are the only place that translates to Postgres's snake_case columns.
+- **Auth:** **passkeys (WebAuthn) via Supabase Auth's native beta support** — chosen specifically
+  because Supabase's own hosted infrastructure runs the WebAuthn verification ceremony, so no
+  custom server code is needed to check the cryptographic signature (a real backend would
+  otherwise be required for that). Until this is wired up, the RLS policy is intentionally wide
+  open (see the warning in README.md) — anyone with the Pages URL can read/write all inventory and
+  financial data. That's the accepted interim state; swap in the locked-down policy (pre-written
+  as a comment block at the bottom of `supabase/policies.sql`) once passkey login works.
 
-Deploy = `git push` to `main`; GitHub Pages serves `frontend/` straight from the repo. No SFTP,
-no server, nothing to hot-patch.
+Deploy = `git push` to `main`; Cloudflare Pages serves `frontend/` straight from the repo. No
+SFTP, no server, nothing to hot-patch.
 
 Wiring in any third-party capability (email, payments, maps, browser automation, scheduled jobs,
 LLM, push, PDF…)? **Read `INTEGRATIONS.md` first** — it catalogs every option with the proven
