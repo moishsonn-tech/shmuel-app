@@ -13,6 +13,14 @@ create policy "cars_open" on cars
   using (true)
   with check (true);
 
+-- RLS policies only control ROW visibility — Postgres also needs table-level GRANTs before the
+-- anon/authenticated roles can touch the table at all. If the project was created with
+-- "Automatically expose new tables" unchecked (recommended, see schema.sql's setup notes), this
+-- step is required or every query fails with "permission denied for table cars" even though the
+-- policy above allows it.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on cars to anon, authenticated;
+
 -- ── LOCKED-DOWN VERSION (swap in once passkey login is wired up — Wave 2) ──
 -- Requires Supabase Auth to be configured first (passkeys, see INTEGRATIONS.md §4), then run:
 --
