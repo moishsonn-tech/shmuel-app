@@ -191,6 +191,22 @@ label.f-label{font-size:11px;font-weight:700;color:var(--ink-3);text-transform:u
 
 .warn-banner{background:#fdeee7;border:1px solid #f4c6ab;color:#9a4a1f;border-radius:var(--radius-sm);
   padding:10px 14px;font-size:12px;margin-bottom:14px;display:flex;gap:8px;align-items:flex-start}
+.ok-banner{background:var(--good-bg);border:1px solid #bfe6bf;color:#1a6b1a;border-radius:var(--radius-sm);
+  padding:10px 14px;font-size:12px;margin-bottom:14px}
+
+/* sign-in gate */
+.signin-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.signin-card{max-width:380px;width:100%}
+.signin-divider{text-align:center;margin:14px 0;color:var(--ink-4);font-size:12px}
+body.signed-out .side-rail,body.signed-out .bottom-nav,body.signed-out .add-vehicle-btn,
+body.signed-out [data-action="go-search"],body.signed-out [data-action="go-account"]{display:none}
+body.signed-out{padding-bottom:0}
+
+/* account area at bottom of the side-rail nav */
+.rail-account{margin-top:auto;padding-top:10px;border-top:1px solid var(--line)}
+.rail-account-email{font-size:12px;color:var(--ink-2);padding:0 9px;margin-bottom:6px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rail-account .rail-item{width:100%}
 
 /* ── Opener: one-time intro splash — car turns, drives into the distance, fades ──────── */
 .opener{position:fixed;inset:0;z-index:1000;background:var(--asphalt);display:flex;
@@ -260,6 +276,9 @@ label.f-label{font-size:11px;font-weight:700;color:var(--ink-3);text-transform:u
     <button class="icon-btn" data-action="go-search" title="Search">
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4.3-4.3"></path></svg>
     </button>
+    <button class="icon-btn" data-action="go-account" title="Account">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+    </button>
     <button class="icon-btn add-vehicle-btn" style="background:var(--accent)" data-action="add-car" title="Add vehicle">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
       <span>Add vehicle</span>
@@ -284,6 +303,7 @@ label.f-label{font-size:11px;font-weight:700;color:var(--ink-3);text-transform:u
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17.3l-6.16 3.6 1.64-7.03L2 9.24l7.19-.62L12 2l2.81 6.62 7.19.62-5.48 4.63 1.64 7.03z"></path></svg>
     <span>Shortlist</span>
   </button>
+  <div class="rail-account" id="rail-account"></div>
 </nav>
 
 <main class="main" id="view"></main>
@@ -317,7 +337,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 // API → copy the Project URL and anon public key into here.
 const SUPABASE_URL = "https://ggzzmbkbgafbcquvwmdg.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_uO3QttA_M-k6zopWDW4seg_Dj--0RJ1";
-const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { experimental: { passkey: true } } });
 const CARS_TABLE = "cars";
 
 // ── Row <-> app-state field mapping (Postgres uses snake_case; the rest of this file keeps
@@ -347,7 +367,8 @@ function carToRow(data){
 }
 
 // ── State: one global object is the single source of truth ──────────────────
-const S = { view:'dashboard', cars:[], loaded:false, search:'', modal:null, formPhotos:[] };
+const S = { view:'dashboard', cars:[], loaded:false, search:'', modal:null, formPhotos:[],
+  session:null, authError:null, magicLinkSent:null, allowedEmails:undefined };
 
 // ── Helpers ───────────────────────────────────────────────────────────────
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>(
@@ -491,10 +512,35 @@ async function loadCars(){
   S.loaded = true;
   render();
 }
-loadCars();
-sb.channel('cars-changes')
-  .on('postgres_changes', {event:'*', schema:'public', table:CARS_TABLE}, loadCars)
-  .subscribe();
+let carsChannel = null;
+function startCarsSync(){
+  if(carsChannel) return;
+  loadCars();
+  carsChannel = sb.channel('cars-changes')
+    .on('postgres_changes', {event:'*', schema:'public', table:CARS_TABLE}, loadCars)
+    .subscribe();
+}
+function stopCarsSync(){
+  if(carsChannel){ sb.removeChannel(carsChannel); carsChannel = null; }
+  S.cars = []; S.loaded = false;
+}
+
+// ── Auth: allowlist-gated sign-in (magic link + passkey) ─────────────────────
+async function loadAllowedEmails(){
+  const { data, error } = await sb.from('allowed_emails').select('email').order('created_at');
+  S.allowedEmails = error ? [] : data;
+  render();
+}
+sb.auth.onAuthStateChange((event, session) => {
+  S.session = session;
+  if(session){ startCarsSync(); } else { stopCarsSync(); S.allowedEmails = undefined; }
+  render();
+});
+sb.auth.getSession().then(({data:{session}}) => {
+  S.session = session;
+  if(session) startCarsSync();
+  render();
+});
 
 async function saveCar(data, id){
   const payload = carToRow(data);
@@ -670,10 +716,78 @@ const VIEWS = {
       <input class="inp" id="search-input" placeholder="Search by make or model…" value="${esc(S.search||'')}" autofocus>
     </div>
     ${!q ? emptyState('Start typing a make or model.') : (results.length ? results.map(carRow).join('') : emptyState('No cars match "'+esc(S.search)+'".'))}`;
+  },
+
+  settings(){
+    const email = S.session ? S.session.user.email : '';
+    return `
+    <h1>Settings</h1>
+    <p class="muted" style="margin:4px 0 16px">Account, passkey, and access management</p>
+    <div class="card">
+      <div class="section-title">Account</div>
+      <div class="field"><div class="f-label">Signed in as</div>${esc(email)}</div>
+      <button class="btn btn-outline" data-action="signout">Sign out</button>
+    </div>
+    <div class="card">
+      <div class="section-title">Passkey</div>
+      <p class="muted" style="margin-bottom:12px">Register this device so you can sign in without an email link next time.</p>
+      <button class="btn btn-primary" data-action="register-passkey">Register a passkey on this device</button>
+    </div>
+    <div class="card">
+      <div class="section-title">Manage users</div>
+      <p class="muted" style="margin-bottom:12px">Anyone on this list can sign in and access inventory data.</p>
+      ${S.allowedEmails===undefined ? '<p class="muted">Loading…</p>' : (S.allowedEmails||[]).map(u => `
+        <div class="car-row" style="cursor:default">
+          <div class="car-main"><div class="car-title">${esc(u.email)}</div></div>
+          <button class="btn btn-danger btn-ghost btn-sm" data-action="remove-allowed-email" data-email="${esc(u.email)}">Remove</button>
+        </div>`).join('')}
+      <div class="field" style="margin-top:14px">
+        <label class="f-label">Add a user</label>
+        <input class="inp" id="new-user-email" type="email" placeholder="newuser@example.com" autocomplete="off">
+      </div>
+      <button class="btn btn-primary" data-action="add-allowed-email">Add user</button>
+    </div>`;
   }
 };
 
+function signInScreenHtml(){
+  return `
+  <div class="signin-wrap">
+    <div class="card signin-card">
+      <img src="icon.svg" width="48" height="48" alt="" style="border-radius:11px;margin-bottom:14px">
+      <h1>Sign in</h1>
+      <p class="muted" style="margin:6px 0 18px">ENS Auto Group — access is restricted to approved users.</p>
+      ${S.magicLinkSent ? `<div class="ok-banner">Check ${esc(S.magicLinkSent)} for a sign-in link.</div>` : `
+      <div class="field"><label class="f-label">Email</label><input class="inp" id="signin-email" type="email" placeholder="you@example.com" autocomplete="email"></div>
+      <button class="btn btn-primary btn-block" data-action="send-magic-link">Email me a sign-in link</button>`}
+      <div class="signin-divider">— or —</div>
+      <button class="btn btn-outline btn-block" data-action="signin-passkey">Sign in with passkey</button>
+      ${S.authError ? `<div class="warn-banner" style="margin-top:14px">${esc(S.authError)}</div>` : ''}
+    </div>
+  </div>`;
+}
+
+function renderAccountUI(){
+  const rail = document.getElementById('rail-account');
+  if(!rail) return;
+  rail.innerHTML = S.session ? `
+    <button class="nav-item rail-item" data-action="nav" data-view="settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+      <span>Settings</span>
+    </button>
+    <div class="rail-account-email">${esc(S.session.user.email)}</div>
+    <button class="btn btn-outline btn-sm btn-block" data-action="signout">Sign out</button>` : '';
+}
+
 function render(){
+  document.body.classList.toggle('signed-out', !S.session);
+  renderAccountUI();
+  if(!S.session){
+    document.getElementById('view').innerHTML = signInScreenHtml();
+    const modalRoot = document.getElementById('modal-root');
+    if(modalRoot) modalRoot.innerHTML = '';
+    return;
+  }
   document.getElementById('view').innerHTML = (VIEWS[S.view]||VIEWS.dashboard)();
   document.querySelectorAll('.nav-item').forEach(el => el.classList.toggle('on', el.dataset.view===S.view));
   const si = document.getElementById('search-input');
@@ -819,8 +933,13 @@ function formData(el){
 }
 
 const ACTIONS = {
-  'nav'(el){ S.view = el.dataset.view; S.modal=null; render(); },
+  'nav'(el){
+    S.view = el.dataset.view; S.modal=null;
+    if(S.view==='settings' && S.allowedEmails===undefined) loadAllowedEmails();
+    render();
+  },
   'go-search'(){ S.view='search'; S.modal=null; render(); },
+  'go-account'(){ S.view='settings'; S.modal=null; if(S.allowedEmails===undefined) loadAllowedEmails(); render(); },
   'add-car'(){ S.formPhotos = []; S.modal = {type:'add'}; renderModal(); },
   'install-app'(){ S.modal = {type:'install'}; renderModal(); },
   async 'trigger-install'(){
@@ -895,6 +1014,48 @@ const ACTIONS = {
   async 'toggle-star'(el, ev){
     ev.stopPropagation();
     await toggleShortlist(el.dataset.id, el.dataset.cur==='1');
+  },
+  async 'send-magic-link'(){
+    const input = document.getElementById('signin-email');
+    const email = input.value.trim();
+    if(!email) return;
+    S.authError = null;
+    try{
+      const { error } = await sb.auth.signInWithOtp({ email, options:{ emailRedirectTo: window.location.origin } });
+      if(error) throw error;
+      S.magicLinkSent = email;
+    }catch(e){ S.authError = e.message; }
+    render();
+  },
+  async 'signin-passkey'(){
+    S.authError = null;
+    try{ const { error } = await sb.auth.signInWithPasskey(); if(error) throw error; }
+    catch(e){ S.authError = e.message; render(); }
+  },
+  async 'signout'(){ await sb.auth.signOut(); },
+  async 'register-passkey'(){
+    try{ const { error } = await sb.auth.registerPasskey(); if(error) throw error; alert('Passkey registered on this device.'); }
+    catch(e){ alert('Could not register passkey: '+e.message); }
+  },
+  async 'add-allowed-email'(){
+    const input = document.getElementById('new-user-email');
+    const email = input.value.trim().toLowerCase();
+    if(!email) return;
+    try{
+      const { error } = await sb.from('allowed_emails').insert({ email, added_by: S.session.user.email });
+      if(error) throw error;
+      await loadAllowedEmails();
+    }catch(e){ alert('Could not add user: '+e.message); }
+  },
+  async 'remove-allowed-email'(el){
+    const email = el.dataset.email;
+    const isSelf = S.session && email.toLowerCase() === S.session.user.email.toLowerCase();
+    if(!confirm(isSelf ? 'This removes YOUR OWN access. Continue?' : `Remove ${email}'s access?`)) return;
+    try{
+      const { error } = await sb.from('allowed_emails').delete().eq('email', email);
+      if(error) throw error;
+      await loadAllowedEmails();
+    }catch(e){ alert('Could not remove user: '+e.message); }
   }
 };
 
