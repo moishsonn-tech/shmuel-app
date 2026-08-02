@@ -63,6 +63,7 @@ h2{font-size:17px;font-weight:800;letter-spacing:-.3px}
 .btn-ghost{background:transparent;color:var(--ink-2);border-color:transparent}
 .btn-ghost:hover{background:var(--bg)}
 .btn-sm{padding:7px 12px;font-size:12px;min-height:36px}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
 .btn-danger{color:#b23a2f}
 .btn-block{width:100%;justify-content:center}
 
@@ -325,6 +326,16 @@ function todayStr(){ const d=new Date(); return d.getFullYear()+'-'+String(d.get
 function daysBetween(a,b){ if(!a) return 0; const d = (new Date(b||todayStr()) - new Date(a))/86400000; return Math.max(0, Math.round(d)); }
 function daysOnLot(car){ return daysBetween(car.purchaseDate, car.status==='sold' ? car.saleDate : todayStr()); }
 function carLabel(c){ const s = [c.year, c.make, c.model].filter(Boolean).join(' '); return s || 'Unlisted car'; }
+function csvField(v){ v = v==null ? '' : String(v); return /[",\n]/.test(v) ? '"'+v.replace(/"/g,'""')+'"' : v; }
+function downloadCSV(filename, rows){
+  const csv = rows.map(r => r.map(csvField).join(',')).join('\r\n');
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+}
 
 // ── Photos: compressed + stored as base64 directly on the car row (no Supabase Storage
 // bucket needed at this scale — see README). Capped at MAX_PHOTOS, resized client-side.
@@ -617,7 +628,10 @@ const VIEWS = {
     const maxRev = Math.max(1, ...types.map(t=>st.byType[t.key].revenue));
     const margin = st.totalRevenue ? Math.round(st.totalProfit/st.totalRevenue*100) : 0;
     return `
-    <h1>Financials</h1>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+      <h1>Financials</h1>
+      <button class="btn btn-outline btn-sm" data-action="export-financials-csv" ${st.sold.length?'':'disabled'}>Export CSV</button>
+    </div>
     <p class="muted" style="margin:4px 0 16px">All-time performance across ${st.sold.length} sold car${st.sold.length===1?'':'s'}</p>
     <div class="stat-grid">
       <div class="stat-tile"><div class="stat-label">Revenue</div><div class="stat-value">${fmtMoney(st.totalRevenue)}</div></div>
@@ -886,6 +900,19 @@ const ACTIONS = {
   },
   'go-search'(){ S.view='search'; S.modal=null; render(); },
   'go-account'(){ S.view='settings'; S.modal=null; if(S.allowedEmails===undefined) loadAllowedEmails(); render(); },
+  'export-financials-csv'(){
+    const sold = stats().sold.slice().sort((a,b)=>new Date(a.saleDate||0)-new Date(b.saleDate||0));
+    const rows = [[
+      'Year','Make','Model','VIN (last 4)','Purchase date','Purchase price','Seller',
+      'Sale date','Sale price','Sale type','Buyer','Profit','Days on lot'
+    ]];
+    sold.forEach(c => rows.push([
+      c.year||'', c.make||'', c.model||'', c.vinLast4||'', c.purchaseDate||'', +c.purchasePrice||0,
+      c.sellerName||'', c.saleDate||'', +c.salePrice||0, c.saleType||'', c.buyerName||'',
+      (+c.salePrice||0)-(+c.purchasePrice||0), daysOnLot(c)
+    ]));
+    downloadCSV(`ens-auto-group-financials-${todayStr()}.csv`, rows);
+  },
   'add-car'(){ S.formPhotos = []; S.modal = {type:'add'}; renderModal(); },
   'install-app'(){ S.modal = {type:'install'}; renderModal(); },
   async 'trigger-install'(){
