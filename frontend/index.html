@@ -294,7 +294,8 @@ const CAR_FIELD_MAP = {
   purchasePrice:'purchase_price', purchaseDate:'purchase_date', sellerName:'seller_name',
   sellerContact:'seller_contact', lotLocation:'lot_location', notes:'notes', photos:'photos',
   status:'status', shortlisted:'shortlisted', salePrice:'sale_price', saleDate:'sale_date',
-  saleType:'sale_type', buyerName:'buyer_name', buyerContact:'buyer_contact'
+  saleType:'sale_type', buyerName:'buyer_name', buyerContact:'buyer_contact',
+  paidBy:'paid_by', reconNotes:'recon_notes', reconCost:'recon_cost'
 };
 function rowToCar(r){
   return {
@@ -304,6 +305,7 @@ function rowToCar(r){
     photos:r.photos||[], status:r.status, shortlisted:r.shortlisted,
     salePrice:r.sale_price, saleDate:r.sale_date, saleType:r.sale_type,
     buyerName:r.buyer_name, buyerContact:r.buyer_contact,
+    paidBy:r.paid_by, reconNotes:r.recon_notes, reconCost:r.recon_cost,
     createdAt:r.created_at, updatedAt:r.updated_at
   };
 }
@@ -326,6 +328,7 @@ function todayStr(){ const d=new Date(); return d.getFullYear()+'-'+String(d.get
 function daysBetween(a,b){ if(!a) return 0; const d = (new Date(b||todayStr()) - new Date(a))/86400000; return Math.max(0, Math.round(d)); }
 function daysOnLot(car){ return daysBetween(car.purchaseDate, car.status==='sold' ? car.saleDate : todayStr()); }
 function carLabel(c){ const s = [c.year, c.make, c.model].filter(Boolean).join(' '); return s || 'Unlisted car'; }
+function carCost(c){ return (+c.purchasePrice||0) + (+c.reconCost||0); }
 function csvField(v){ v = v==null ? '' : String(v); return /[",\n]/.test(v) ? '"'+v.replace(/"/g,'""')+'"' : v; }
 function downloadCSV(filename, rows){
   const csv = rows.map(r => r.map(csvField).join(',')).join('\r\n');
@@ -525,14 +528,14 @@ async function removeCar(id){
 function stats(){
   const inStock = S.cars.filter(c=>c.status!=='sold');
   const sold = S.cars.filter(c=>c.status==='sold');
-  const totalInvested = inStock.reduce((s,c)=>s+(+c.purchasePrice||0),0);
+  const totalInvested = inStock.reduce((s,c)=>s+carCost(c),0);
   const totalRevenue = sold.reduce((s,c)=>s+(+c.salePrice||0),0);
-  const totalCostSold = sold.reduce((s,c)=>s+(+c.purchasePrice||0),0);
+  const totalCostSold = sold.reduce((s,c)=>s+carCost(c),0);
   const totalProfit = totalRevenue - totalCostSold;
   const avgDaysOnLot = inStock.length ? Math.round(inStock.reduce((s,c)=>s+daysOnLot(c),0)/inStock.length) : 0;
   const avgDaysToSell = sold.length ? Math.round(sold.reduce((s,c)=>s+daysOnLot(c),0)/sold.length) : 0;
   const byType = {individual:{count:0,revenue:0,profit:0},auction:{count:0,revenue:0,profit:0},junk:{count:0,revenue:0,profit:0}};
-  sold.forEach(c=>{ const t = byType[c.saleType]||byType.individual; t.count++; t.revenue += (+c.salePrice||0); t.profit += (+c.salePrice||0)-(+c.purchasePrice||0); });
+  sold.forEach(c=>{ const t = byType[c.saleType]||byType.individual; t.count++; t.revenue += (+c.salePrice||0); t.profit += (+c.salePrice||0)-carCost(c); });
   return {inStock, sold, totalInvested, totalRevenue, totalCostSold, totalProfit, avgDaysOnLot, avgDaysToSell, byType};
 }
 
@@ -785,13 +788,25 @@ function carFormBody(car){
       <div class="field"><label class="f-label">VIN (last 4)</label><input class="inp" name="vinLast4" maxlength="4" value="${esc(c.vinLast4||'')}" placeholder="e.g. 4X2A" autocomplete="off"></div>
       <div class="field"><label class="f-label">Purchase price</label><input class="inp" type="number" name="purchasePrice" min="0" value="${esc(c.purchasePrice||'')}" autocomplete="off"></div>
     </div>
-    <div class="field"><label class="f-label">Purchase date</label><input class="inp" type="date" name="purchaseDate" value="${esc(c.purchaseDate||todayStr())}" autocomplete="off"></div>
+    <div class="field-row">
+      <div class="field"><label class="f-label">Purchase date</label><input class="inp" type="date" name="purchaseDate" value="${esc(c.purchaseDate||todayStr())}" autocomplete="off"></div>
+      <div class="field"><label class="f-label">Paid for by</label>
+        <select class="inp" name="paidBy">
+          <option value="" ${!c.paidBy?'selected':''}>—</option>
+          <option value="Eitan" ${c.paidBy==='Eitan'?'selected':''}>Eitan</option>
+          <option value="Sam" ${c.paidBy==='Sam'?'selected':''}>Sam</option>
+        </select>
+      </div>
+    </div>
     <div class="field-row">
       <div class="field"><label class="f-label">Seller name</label><input class="inp" name="sellerName" value="${esc(c.sellerName||'')}" autocomplete="off"></div>
       <div class="field"><label class="f-label">Seller contact</label><input class="inp" name="sellerContact" value="${esc(c.sellerContact||'')}" placeholder="Phone / email" autocomplete="off"></div>
     </div>
     <div class="field"><label class="f-label">Location</label><input class="inp" name="lotLocation" value="${esc(c.lotLocation||'')}" placeholder="e.g. Row A-3, back lot" autocomplete="off"></div>
     <div class="field"><label class="f-label">Notes</label><input class="inp" name="notes" value="${esc(c.notes||'')}" autocomplete="off"></div>
+    <div class="section-title">Cleaning &amp; repairs</div>
+    <div class="field"><label class="f-label">What was done</label><input class="inp" name="reconNotes" value="${esc(c.reconNotes||'')}" placeholder="e.g. detail, new tires, bumper repair" autocomplete="off"></div>
+    <div class="field"><label class="f-label">Cost</label><input class="inp" type="number" name="reconCost" min="0" value="${esc(c.reconCost||'')}" autocomplete="off"></div>
     <div class="field"><label class="f-label">Photos (up to ${MAX_PHOTOS})</label>
       <div class="photo-grid" data-photo-grid>${photoGridHtml()}</div>
     </div>
@@ -831,14 +846,18 @@ function carDetailBody(car){
     <div class="field"><div class="f-label">VIN (last 4)</div>${esc(car.vinLast4||'—')}</div></div>
   <div class="field-row"><div class="field"><div class="f-label">Purchase price</div>${fmtMoney(car.purchasePrice)}</div>
     <div class="field"><div class="f-label">Purchased</div>${esc(car.purchaseDate||'—')}</div></div>
-  <div class="field"><div class="f-label">Location</div>${esc(car.lotLocation||'—')}</div>
+  <div class="field-row"><div class="field"><div class="f-label">Paid for by</div>${esc(car.paidBy||'—')}</div>
+    <div class="field"><div class="f-label">Location</div>${esc(car.lotLocation||'—')}</div></div>
   <div class="field-row"><div class="field"><div class="f-label">Seller</div>${esc(car.sellerName||'—')}</div>
     <div class="field"><div class="f-label">Seller contact</div>${esc(car.sellerContact||'—')}</div></div>
+  ${(car.reconNotes || car.reconCost) ? `
+  <div class="field-row"><div class="field"><div class="f-label">Cleaning &amp; repairs</div>${esc(car.reconNotes||'—')}</div>
+    <div class="field"><div class="f-label">Recon cost</div>${fmtMoney(car.reconCost)}</div></div>` : ''}
   ${car.status==='sold' ? `
   <div class="field-row"><div class="field"><div class="f-label">Sale price</div>${fmtMoney(car.salePrice)}</div>
     <div class="field"><div class="f-label">Sold</div>${esc(car.saleDate)}</div></div>
   <div class="field-row"><div class="field"><div class="f-label">Sold via</div>${esc(car.saleType||'—')}</div>
-    <div class="field"><div class="f-label">Profit</div>${fmtMoney((+car.salePrice||0)-(+car.purchasePrice||0))}</div></div>
+    <div class="field"><div class="f-label">Profit</div>${fmtMoney((+car.salePrice||0)-carCost(car))}</div></div>
   <div class="field-row"><div class="field"><div class="f-label">Buyer</div>${esc(car.buyerName||'—')}</div>
     <div class="field"><div class="f-label">Buyer contact</div>${esc(car.buyerContact||'—')}</div></div>` : ''}
   ${car.notes ? `<div class="field"><div class="f-label">Notes</div>${esc(car.notes)}</div>` : ''}
@@ -903,13 +922,13 @@ const ACTIONS = {
   'export-financials-csv'(){
     const sold = stats().sold.slice().sort((a,b)=>new Date(a.saleDate||0)-new Date(b.saleDate||0));
     const rows = [[
-      'Year','Make','Model','VIN (last 4)','Purchase date','Purchase price','Seller',
-      'Sale date','Sale price','Sale type','Buyer','Profit','Days on lot'
+      'Year','Make','Model','VIN (last 4)','Purchase date','Purchase price','Paid for by','Seller',
+      'Recon notes','Recon cost','Sale date','Sale price','Sale type','Buyer','Profit','Days on lot'
     ]];
     sold.forEach(c => rows.push([
       c.year||'', c.make||'', c.model||'', c.vinLast4||'', c.purchaseDate||'', +c.purchasePrice||0,
-      c.sellerName||'', c.saleDate||'', +c.salePrice||0, c.saleType||'', c.buyerName||'',
-      (+c.salePrice||0)-(+c.purchasePrice||0), daysOnLot(c)
+      c.paidBy||'', c.sellerName||'', c.reconNotes||'', +c.reconCost||0, c.saleDate||'', +c.salePrice||0,
+      c.saleType||'', c.buyerName||'', (+c.salePrice||0)-carCost(c), daysOnLot(c)
     ]));
     downloadCSV(`ens-auto-group-financials-${todayStr()}.csv`, rows);
   },

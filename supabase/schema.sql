@@ -14,10 +14,13 @@ create table if not exists cars (
   vin_last4 text,
   purchase_price numeric,
   purchase_date date,
+  paid_by text,            -- who funded the purchase, e.g. 'Eitan' | 'Sam'
   seller_name text,
   seller_contact text,
   lot_location text,
   notes text,
+  recon_notes text,        -- cleaning/repairs performed, editable while still in inventory
+  recon_cost numeric,
   photos jsonb not null default '[]'::jsonb,   -- array of compressed base64 data URLs, same as before
   status text not null default 'in_stock',     -- 'in_stock' | 'sold'
   shortlisted boolean not null default false,
