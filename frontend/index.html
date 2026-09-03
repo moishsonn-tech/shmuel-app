@@ -97,6 +97,24 @@ label.f-label{font-size:11px;font-weight:700;color:var(--ink-3);text-transform:u
 .photo-add-tile:hover{border-color:var(--accent);color:var(--accent)}
 .photo-view{width:100%;border-radius:var(--radius-sm);display:block}
 
+/* VIN field + scan */
+.vin-row{display:flex;gap:8px}
+.vin-row .inp{flex:1;text-transform:uppercase}
+.vin-scan-btn{flex:none;width:44px;padding:0}
+.vin-hint{font-size:11px;color:var(--ink-3);margin-top:5px}
+
+/* VIN barcode scan overlay */
+.scan-overlay{position:fixed;inset:0;background:#000;z-index:300;
+  display:flex;flex-direction:column;align-items:center;justify-content:center}
+.scan-video{width:100%;height:100%;object-fit:cover}
+.scan-frame{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  width:78%;max-width:340px;height:110px;border:2.5px solid var(--accent);border-radius:10px;
+  box-shadow:0 0 0 2000px rgba(0,0,0,.45)}
+.scan-hint{position:absolute;bottom:calc(120px + env(safe-area-inset-bottom));left:0;right:0;
+  text-align:center;color:#fff;font-size:13px;padding:0 20px}
+.scan-cancel{position:absolute;bottom:calc(48px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%)}
+.scan-error{color:#fff;text-align:center;padding:24px;font-size:14px}
+
 /* stat grid */
 .stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:16px}
 .stat-tile{background:var(--surface);border-radius:var(--radius);border:1px solid var(--line);
@@ -277,6 +295,7 @@ body.signed-out .main{margin-left:0}
 
 <script type="module">
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { BrowserMultiFormatReader, BarcodeFormat, DecodeHintType } from "https://esm.sh/@zxing/library@0.21.3";
 
 // ── Supabase config (PUBLIC values — not secrets; security lives in Row Level Security
 // policies, see supabase/policies.sql) ── Create a free project at supabase.com → run
@@ -338,6 +357,57 @@ function downloadCSV(filename, rows){
   a.href = url; a.download = filename;
   document.body.appendChild(a); a.click(); a.remove();
   URL.revokeObjectURL(url);
+}
+
+// ── VIN barcode scan: opens the rear camera, decodes the Code-39/128 barcode on the vehicle's
+// VIN plate (no build step — ZXing loaded straight from esm.sh, same pattern as supabase-js).
+// Lives outside the S.modal render cycle so it can overlay the add/edit car form without
+// tearing down (and losing) whatever the user has already typed into that form.
+const vinHints = new Map([[DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.CODE_39, BarcodeFormat.CODE_128]]]);
+function openVinScanner(onResult){
+  const overlay = document.createElement('div');
+  overlay.className = 'scan-overlay';
+  overlay.innerHTML = `
+    <video class="scan-video" autoplay playsinline muted></video>
+    <div class="scan-frame"></div>
+    <div class="scan-hint">Line up the VIN barcode (dash or door-jamb plate) inside the box</div>
+    <button type="button" class="btn btn-outline scan-cancel">Cancel</button>`;
+  document.body.appendChild(overlay);
+  const video = overlay.querySelector('.scan-video');
+  const reader = new BrowserMultiFormatReader(vinHints);
+  let done = false;
+  function stop(){
+    if(done) return;
+    done = true;
+    reader.reset();
+    overlay.remove();
+  }
+  overlay.querySelector('.scan-cancel').onclick = stop;
+  reader.decodeFromConstraints({ audio:false, video:{ facingMode:'environment' } }, video, (result, err) => {
+    if(done) return;
+    if(result){
+      const text = result.getText().trim().toUpperCase();
+      stop();
+      onResult(text);
+    }
+    // NotFoundException fires continuously between frames while nothing is decoded yet — not an error.
+  }).catch(e => {
+    if(done) return;
+    overlay.innerHTML = `<div class="scan-error">Could not open the camera: ${esc(e.message)}</div>
+      <button type="button" class="btn btn-outline scan-cancel" style="position:absolute;bottom:calc(48px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%)">Close</button>`;
+    overlay.querySelector('.scan-cancel').onclick = stop;
+  });
+}
+// NHTSA's free vPIC API — public, no key, CORS-enabled for browser calls.
+async function decodeVinInfo(vin){
+  const res = await fetch(`https://vpic.nhtsa.dot.gov/api/vehicles/decodevin/${vin}?format=json`);
+  if(!res.ok) throw new Error('VIN lookup failed');
+  const { Results } = await res.json();
+  const val = name => (Results.find(r => r.Variable === name)||{}).Value || '';
+  if(val('Error Code') !== '0') return null; // check-digit mismatch or unrecognized VIN — skip autofill, keep the scanned VIN
+  const make = val('Make');
+  const matchedMake = MAKE_NAMES.find(m => m.toUpperCase() === make.toUpperCase());
+  return { make: matchedMake || make, model: val('Model'), year: val('Model Year') };
 }
 
 // ── Photos: compressed + stored as base64 directly on the car row (no Supabase Storage
@@ -784,19 +854,26 @@ function carFormBody(car){
       <div class="field"><label class="f-label">Year</label><input class="inp" type="number" name="year" min="1950" max="2100" value="${esc(c.year||'')}" autocomplete="off"></div>
       <div class="field"><label class="f-label">Mileage</label><input class="inp" type="number" name="mileage" min="0" value="${esc(c.mileage||'')}" autocomplete="off"></div>
     </div>
-    <div class="field-row">
-      <div class="field"><label class="f-label">VIN (last 4)</label><input class="inp" name="vinLast4" maxlength="4" value="${esc(c.vinLast4||'')}" placeholder="e.g. 4X2A" autocomplete="off"></div>
-      <div class="field"><label class="f-label">Purchase price</label><input class="inp" type="number" name="purchasePrice" min="0" value="${esc(c.purchasePrice||'')}" autocomplete="off"></div>
+    <div class="field">
+      <label class="f-label">VIN</label>
+      <div class="vin-row">
+        <input class="inp" name="vin" maxlength="17" value="${esc(c.vin||'')}" placeholder="17-character VIN" autocomplete="off">
+        <button type="button" class="btn btn-outline vin-scan-btn" data-action="scan-vin" title="Scan VIN barcode">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"></rect><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+        </button>
+      </div>
+      ${(!c.vin && c.vinLast4) ? `<div class="vin-hint">On file: last 4 ${esc(c.vinLast4)}</div>` : ''}
     </div>
     <div class="field-row">
+      <div class="field"><label class="f-label">Purchase price</label><input class="inp" type="number" name="purchasePrice" min="0" value="${esc(c.purchasePrice||'')}" autocomplete="off"></div>
       <div class="field"><label class="f-label">Purchase date</label><input class="inp" type="date" name="purchaseDate" value="${esc(c.purchaseDate||todayStr())}" autocomplete="off"></div>
-      <div class="field"><label class="f-label">Paid for by</label>
-        <select class="inp" name="paidBy">
-          <option value="" ${!c.paidBy?'selected':''}>—</option>
-          <option value="Eitan" ${c.paidBy==='Eitan'?'selected':''}>Eitan</option>
-          <option value="Sam" ${c.paidBy==='Sam'?'selected':''}>Sam</option>
-        </select>
-      </div>
+    </div>
+    <div class="field"><label class="f-label">Paid for by</label>
+      <select class="inp" name="paidBy">
+        <option value="" ${!c.paidBy?'selected':''}>—</option>
+        <option value="Eitan" ${c.paidBy==='Eitan'?'selected':''}>Eitan</option>
+        <option value="Sam" ${c.paidBy==='Sam'?'selected':''}>Sam</option>
+      </select>
     </div>
     <div class="field-row">
       <div class="field"><label class="f-label">Seller name</label><input class="inp" name="sellerName" value="${esc(c.sellerName||'')}" autocomplete="off"></div>
@@ -843,7 +920,7 @@ function carDetailBody(car){
   </div>
   ${car.photos && car.photos.length ? `<div class="photo-grid">${car.photos.map(src=>`<div class="photo-tile"><img src="${src}" data-action="view-photo"></div>`).join('')}</div>` : ''}
   <div class="field-row"><div class="field"><div class="f-label">Mileage</div>${fmtNum(car.mileage)} mi</div>
-    <div class="field"><div class="f-label">VIN (last 4)</div>${esc(car.vinLast4||'—')}</div></div>
+    <div class="field"><div class="f-label">VIN</div>${esc(car.vin || (car.vinLast4 ? `••••${car.vinLast4}` : '—'))}</div></div>
   <div class="field-row"><div class="field"><div class="f-label">Purchase price</div>${fmtMoney(car.purchasePrice)}</div>
     <div class="field"><div class="f-label">Purchased</div>${esc(car.purchaseDate||'—')}</div></div>
   <div class="field-row"><div class="field"><div class="f-label">Paid for by</div>${esc(car.paidBy||'—')}</div>
@@ -966,6 +1043,21 @@ const ACTIONS = {
     renderPhotoGrid();
   },
   'view-photo'(el){ S.modal = {type:'photo', src: el.src}; renderModal(); },
+  'scan-vin'(){
+    openVinScanner(async (vin) => {
+      const form = document.getElementById('car-form');
+      if(!form) return;
+      form.querySelector('[name="vin"]').value = vin;
+      try{
+        const info = await decodeVinInfo(vin);
+        if(info){
+          if(info.make) form.querySelector('[data-combo="make"]').value = info.make;
+          if(info.model) form.querySelector('[data-combo="model"]').value = info.model;
+          if(info.year) form.querySelector('[name="year"]').value = info.year;
+        }
+      }catch(e){ /* VIN is filled in either way — decode is a bonus, not required */ }
+    });
+  },
   'combo-pick'(el, ev){
     ev.stopPropagation();
     const name = el.dataset.comboPick;
@@ -983,6 +1075,8 @@ const ACTIONS = {
     const form = document.getElementById('car-form');
     const data = formData(form);
     data.photos = S.formPhotos.slice();
+    if(data.vin) data.vin = data.vin.trim().toUpperCase();
+    if(data.vin) data.vinLast4 = data.vin.slice(-4); else delete data.vinLast4; // don't clobber an existing last-4 when VIN is left blank
     if(!el.dataset.id) data.status = 'in_stock';
     try{ await saveCar(data, el.dataset.id||null); S.modal=null; S.formPhotos=[]; renderModal(); }
     catch(e){ alert('Could not save: '+e.message); }
