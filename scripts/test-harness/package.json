@@ -1,0 +1,11 @@
+{
+  "name": "ens-auto-group-test-harness",
+  "private": true,
+  "description": "Real-browser, real-backend E2E test harness for ENS Auto Group. Not unit tests, not mocks — drives the live deployed app against a tagged test record in the real Supabase project.",
+  "type": "module",
+  "dependencies": {
+    "@playwright/test": "^1.48.0",
+    "@supabase/supabase-js": "^2.0.0",
+    "dotenv": "^17.4.2"
+  }
+}

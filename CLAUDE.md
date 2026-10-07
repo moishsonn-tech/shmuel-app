@@ -32,6 +32,12 @@ Wiring in any third-party capability (email, payments, maps, browser automation,
 LLM, push, PDF…)? **Read `INTEGRATIONS.md` first** — it catalogs every option with the proven
 picks and the gotchas already paid for.
 
+**Verifying work against the real app?** Read `scripts/test-harness/README.md` — a Playwright
+harness that logs in as a dedicated test account and drives the real deployed app (real Supabase
+writes, real RLS, tagged `ZZTEST-DONOTUSE` test data, auto-cleaned up). Run `node run-all.js` from
+`scripts/test-harness/` before considering a change to `frontend/index.html` verified, wherever a
+registered check covers the surface you touched.
+
 ---
 
 ## Engineering Priorities (read before planning any PR)
@@ -45,8 +51,9 @@ picks and the gotchas already paid for.
    capability against the REAL thing (no mocks/sims). Atomic commits; tightly-scoped PRs; split
    sequential work into ordered waves.
 4. **Double-review high-risk work** (agent-review team + your own hand) before merge.
-5. **Verify on the REAL app** (browser/backend), not just that it compiles. Report outcomes
-   faithfully — if something is unverified, say so.
+5. **Verify on the REAL app** (browser/backend), not just that it compiles. Run the test harness
+   (`scripts/test-harness/`) where a registered check covers the touched surface; otherwise verify
+   manually against the live app. Report outcomes faithfully — if something is unverified, say so.
 6. **Single source of truth.** Before adding state/a collection, confirm the concept isn't already
    owned somewhere. Never create a second source of truth.
 
